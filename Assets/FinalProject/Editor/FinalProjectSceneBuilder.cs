@@ -1,0 +1,197 @@
+using System.Linq;
+using FinalProject.Anchoring;
+using FinalProject.DebugTools;
+using Unity.XR.CoreUtils;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.XR.ARFoundation;
+using UnityEngine.XR.OpenXR;
+using UnityEngine.XR.OpenXR.Features.Meta;
+
+namespace FinalProject.Editor
+{
+    /// <summary>
+    /// Builds Assets/Scenes/FinalProject.unity from scratch so the scene setup is reproducible and
+    /// reviewable as code. Re-running it overwrites the scene, so make lasting scene edits either here
+    /// or by hand after the last run (and then stop re-running it).
+    ///
+    /// The rig follows Assets/Scenes/PassthroughTest.unity (the minimal setup known to give
+    /// passthrough over Link), not the MR template's SampleScene.
+    /// </summary>
+    public static class FinalProjectSceneBuilder
+    {
+        public const string ScenePath = "Assets/Scenes/FinalProject.unity";
+        const string k_XROriginPrefabPath = "Assets/Samples/XR Interaction Toolkit/3.5.1/Starter Assets/Prefabs/XR Origin (XR Rig).prefab";
+        const string k_DebugMaterialPath = "Assets/FinalProject/Materials/DebugUnlitVertexColor.mat";
+        const string k_DebugShaderName = "FinalProject/Debug/Unlit Vertex Color";
+
+        // Simulated tag layout for Editor testing: a 0.6 m-ish diagonal on a 75 cm high table ahead of the player.
+        static readonly Vector3 k_SimTagAPosition = new Vector3(-0.25f, 0.75f, 0.8f);
+        static readonly Vector3 k_SimTagBPosition = new Vector3(0.25f, 0.75f, 1.2f);
+
+        [MenuItem("Final Project/Rebuild FinalProject Scene")]
+        static void BuildFromMenu()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                return;
+            if (System.IO.File.Exists(ScenePath) &&
+                !EditorUtility.DisplayDialog("Rebuild FinalProject scene?",
+                    $"This overwrites {ScenePath}. Hand edits to that scene will be lost.", "Rebuild", "Cancel"))
+                return;
+            Build();
+        }
+
+        /// <summary>Builds and saves the scene without prompts (for scripted use).</summary>
+        public static void Build()
+        {
+            EnableCameraImageSupport();
+            var debugMaterial = EnsureDebugMaterial();
+
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            // Light for future virtual content (debug geometry is unlit).
+            var light = new GameObject("Directional Light").AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.intensity = 1f;
+            light.shadows = LightShadows.None;
+            light.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+
+            // AR Session: drives the AR Foundation subsystems (camera/passthrough, anchors).
+            new GameObject("AR Session").AddComponent<ARSession>();
+
+            // XR rig: XRI starter rig (controllers + hands, switched automatically by its modality manager).
+            var rigPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(k_XROriginPrefabPath);
+            if (rigPrefab == null)
+            {
+                Debug.LogError($"[FinalProjectSceneBuilder] Missing {k_XROriginPrefabPath}. Import the XRI Starter Assets sample.");
+                return;
+            }
+            var rig = (GameObject)PrefabUtility.InstantiatePrefab(rigPrefab, scene);
+            rig.name = "XR Origin (XR Rig)";
+            var xrOrigin = rig.GetComponent<XROrigin>();
+            xrOrigin.RequestedTrackingOriginMode = XROrigin.TrackingOriginMode.Floor; // world Y = 0 at the real floor
+            rig.AddComponent<ARAnchorManager>(); // for pinning the shared anchor to a spatial anchor
+
+            // In MR the rig must never move: moving it slides every virtual object relative to the real
+            // room, which breaks co-location with the table. The starter rig's locomotion (move, turn,
+            // teleport, grab-move, climb, jump, and gravity, which makes the rig fall forever with no
+            // floor collider) is therefore off. Tiny (VR) mode will turn on only what it needs.
+            var locomotion = rig.transform.Find("Locomotion");
+            if (locomotion != null)
+                locomotion.gameObject.SetActive(false);
+            else
+                Debug.LogWarning("[FinalProjectSceneBuilder] Couldn't find the rig's Locomotion object to disable.");
+
+            var camera = xrOrigin.Camera;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(0f, 0f, 0f, 0f); // alpha 0 = passthrough shows through
+            camera.gameObject.AddComponent<ARCameraManager>();  // enables Meta passthrough + camera images
+
+            // Shared world anchor: everything multiuser hangs off this.
+            var anchorObject = new GameObject("Shared World Anchor");
+            var anchor = anchorObject.AddComponent<SharedWorldAnchor>();
+
+            // Alignment: camera detector on the headset, simulated tags in the Editor.
+            var alignmentObject = new GameObject("Anchor Alignment");
+            var aligner = alignmentObject.AddComponent<AprilTagAnchorAligner>();
+            var detector = alignmentObject.AddComponent<PassthroughAprilTagDetector>();
+            var simulated = alignmentObject.AddComponent<SimulatedTagSource>();
+
+            var simTagA = CreateSimulatedTag(alignmentObject.transform, "Simulated Tag 0", k_SimTagAPosition);
+            var simTagB = CreateSimulatedTag(alignmentObject.transform, "Simulated Tag 1", k_SimTagBPosition);
+
+            var detectorSO = new SerializedObject(detector);
+            detectorSO.FindProperty("m_CameraManager").objectReferenceValue = camera.GetComponent<ARCameraManager>();
+            detectorSO.FindProperty("m_Head").objectReferenceValue = camera.transform;
+            detectorSO.ApplyModifiedPropertiesWithoutUndo();
+
+            var simulatedSO = new SerializedObject(simulated);
+            var tags = simulatedSO.FindProperty("m_Tags");
+            tags.arraySize = 2;
+            SetSimulatedTag(tags.GetArrayElementAtIndex(0), 0, simTagA);
+            SetSimulatedTag(tags.GetArrayElementAtIndex(1), 1, simTagB);
+            simulatedSO.ApplyModifiedPropertiesWithoutUndo();
+
+            var alignerSO = new SerializedObject(aligner);
+            alignerSO.FindProperty("m_Anchor").objectReferenceValue = anchor;
+            alignerSO.FindProperty("m_Head").objectReferenceValue = camera.transform;
+            var sources = alignerSO.FindProperty("m_Sources");
+            sources.arraySize = 2;
+            sources.GetArrayElementAtIndex(0).objectReferenceValue = detector;
+            sources.GetArrayElementAtIndex(1).objectReferenceValue = simulated;
+            alignerSO.ApplyModifiedPropertiesWithoutUndo();
+
+            // TEMPORARY debug visuals.
+            var debugObject = new GameObject("DEBUG Anchor Visuals");
+            var debugView = debugObject.AddComponent<AnchorAlignmentDebugView>();
+            var debugSO = new SerializedObject(debugView);
+            debugSO.FindProperty("m_Aligner").objectReferenceValue = aligner;
+            debugSO.FindProperty("m_Material").objectReferenceValue = debugMaterial;
+            debugSO.FindProperty("m_Head").objectReferenceValue = camera.transform;
+            debugSO.ApplyModifiedPropertiesWithoutUndo();
+
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            AddSceneToBuildSettingsFirst(ScenePath);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[FinalProjectSceneBuilder] Built {ScenePath}.");
+        }
+
+        static Transform CreateSimulatedTag(Transform parent, string name, Vector3 position)
+        {
+            var tag = new GameObject(name).transform;
+            tag.SetParent(parent, false);
+            tag.SetPositionAndRotation(position, Quaternion.identity); // flat on a level table
+            return tag;
+        }
+
+        static void SetSimulatedTag(SerializedProperty element, int id, Transform transform)
+        {
+            element.FindPropertyRelative("id").intValue = id;
+            element.FindPropertyRelative("transform").objectReferenceValue = transform;
+        }
+
+        /// <summary>Meta OpenXR only grants CPU camera images (and adds the camera permissions to the manifest) with this on.</summary>
+        static void EnableCameraImageSupport()
+        {
+            var settings = OpenXRSettings.GetSettingsForBuildTargetGroup(BuildTargetGroup.Android);
+            var feature = settings != null ? settings.GetFeature<ARCameraFeature>() : null;
+            if (feature == null)
+            {
+                Debug.LogWarning("[FinalProjectSceneBuilder] Meta Quest Camera feature not found for Android; enable 'Camera Image Support' by hand.");
+                return;
+            }
+            if (!feature.enabled || !feature.cameraImageSupportEnabled)
+            {
+                feature.enabled = true;
+                feature.cameraImageSupportEnabled = true;
+                EditorUtility.SetDirty(feature);
+                Debug.Log("[FinalProjectSceneBuilder] Enabled Meta Quest Camera 'Camera Image Support' (Android).");
+            }
+        }
+
+        static Material EnsureDebugMaterial()
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>(k_DebugMaterialPath);
+            if (material != null)
+                return material;
+            var shader = Shader.Find(k_DebugShaderName);
+            if (shader == null)
+            {
+                Debug.LogError($"[FinalProjectSceneBuilder] Shader '{k_DebugShaderName}' not found.");
+                return null;
+            }
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(k_DebugMaterialPath));
+            material = new Material(shader) { name = "DebugUnlitVertexColor" };
+            AssetDatabase.CreateAsset(material, k_DebugMaterialPath);
+            return material;
+        }
+
+        static void AddSceneToBuildSettingsFirst(string path)
+        {
+            var scenes = EditorBuildSettings.scenes.Where(s => s.path != path).ToList();
+            scenes.Insert(0, new EditorBuildSettingsScene(path, true));
+            EditorBuildSettings.scenes = scenes.ToArray();
+        }
+    }
+}

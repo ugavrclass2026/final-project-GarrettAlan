@@ -1,0 +1,23 @@
+{
+    "name": "FinalProject.Runtime",
+    "rootNamespace": "FinalProject",
+    "references": [
+        "Unity.XR.ARFoundation",
+        "Unity.XR.ARSubsystems",
+        "Unity.XR.CoreUtils",
+        "Unity.XR.MetaOpenXR",
+        "Unity.XR.OpenXR",
+        "Unity.InputSystem",
+        "Unity.TextMeshPro",
+        "AprilTag.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
