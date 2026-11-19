@@ -1,6 +1,6 @@
 # Table Top Scene: Design
 
-> Status: design approved in conversation on 13 Nov 2026; this document is the written version. Revised 18 Nov 2026: tiny mode now scales the board up instead of shrinking the rig (§4, §5.5), and the experience on top of the platform is left open (§5.7). Implementation plan: `TableTopImplementationPlan.md`. Earlier working name: "Shrink Down" / "Shrink In" (see `ProjectIdeas.md`, which is an older prototype idea, not the source of truth).
+> Status: design approved in conversation on 13 Nov 2026; this document is the written version. Revised 18 Nov 2026: tiny mode now scales the board up instead of shrinking the rig (§4, §5.5), and the experience on top of the platform is left open (§5.7). Revised 19 Nov 2026: board layout and orientation as built (§5.2, §5.8). Implementation plan: `TableTopImplementationPlan.md`. Earlier working name: "Shrink Down" / "Shrink In" (see `ProjectIdeas.md`, which is an older prototype idea, not the source of truth).
 > Team: Garrett and Alan (both CSCI 4830, undergraduate; no graduate literature review needed).
 
 ## 1. Intent
@@ -73,6 +73,7 @@ Tiny players live in a 1:1 copy elsewhere in the scene; giants see a scaled copy
 ### 5.2 Board alignment (co-location)
 - A printed mat with **two AprilTags at opposite corners** of the board area.
 - Board position = midpoint of the two tags; yaw = direction of the line between them; pitch and roll from gravity (table assumed level). More accurate than one tag's orientation.
+- The tags sit on opposite corners of a **square** mat, so the line between them is the board's diagonal; the board is turned −45° from that line so its edges run along the mat's edges (tag A at one corner, tag B at the opposite one). A rectangular mat would need a different angle.
 - Detect over roughly 30 frames, average, then **lock** the board pose and turn the camera off (saves performance and stops jitter when hands cover the tags).
 - A **re-align** action re-runs detection. A **manual fallback** (touch two marked corners with a fingertip, Lecture 9 two-point method) exists in case detection fails on the day.
 - Each headset aligns itself to the same physical tags. No Meta shared spatial anchors.
@@ -121,6 +122,9 @@ Other directions worth comparing in that design pass: co-op (giants help tiny pl
 ### 5.8 The board
 - One miniature city, roughly 60 cm across, built from free low-poly assets (e.g. Kenney City Kit, CC0).
 - Plenty of cover, liftable roofs, tunnels and arcades, plus enough open street that tiny players can be seen when they move. This suits hide and seek but also works for open play and the other candidate experiences.
+- **Graybox layout as built (19 Nov 2026, Alan):** 3 × 3 blocks split by four streets; 8 enterable houses with liftable roofs, all the same red so giants learn "red = can lift"; a tunnel block and an arcade block on each axis; a fountain plaza; parked cars for cover; a low border wall whose collider is tall enough that tiny players can't leave the board.
+- **Hidden until aligned:** the board isn't drawn (and has no colliders) until the headset has aligned to the tags, so it never appears on the floor at your feet while you're looking for the tags.
+- **Roofs glide back** onto their house half a second after being let go, so the city stays intact for everyone.
 
 ### 5.9 Performance
 - Target a steady frame rate on Quest 3S (72 Hz minimum, 90 Hz preferred).

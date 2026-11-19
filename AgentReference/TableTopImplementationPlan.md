@@ -40,9 +40,9 @@
 
 1. **Shrinking before alignment, or re-aligning while tiny.** Expect: shrink is refused with a visible reason; re-align input is ignored while tiny. Pinned by `ShrinkGateTests` and the re-align guard step (Task 7).
 2. **The figure is dropped off the board, on a roof, or while using hands.** Expect: no shrink, figure returns to its dock, a short reason is shown. Pinned by `ShrinkGateTests` and the drop-target step (Task 7).
-3. **A player quits or disconnects while tiny or while holding a roof.** Expect: their avatar disappears for everyone within ~2 s; the roof returns to its rest pose and anyone can grab it again. Pinned by the owner-left step (Task 5) and the failure checks (Task 8).
+3. **A player quits or disconnects while tiny or while holding a roof.** Expect: their avatar disappears for everyone within ~2 s; the roof returns to its rest pose and anyone can grab it again. Pinned by Step B3 (Task 5) and the failure checks (Task 8).
 4. **Someone joins late.** Expect: roofs in their current pose (not rest pose), every avatar at its current pose and correct size, including tiny players. Pinned by the late-join check (Task 8) and Task 9.
-5. **Two giants grab the same roof at once.** Expect: the latest grab wins ownership, no jitter, no duplicate roof. Pinned by the two-client check (Task 5).
+5. **Two giants grab the same roof at once.** Expect: the latest grab wins ownership, no jitter, no duplicate roof. Pinned by Step B2 (Task 5).
 
 ---
 
@@ -52,7 +52,7 @@ Today is Wed 18 Nov; features lock **Tue 1 Dec**. Two people, two mostly indepen
 
 | Dates | Lane G (networking) | Lane A (board + tiny mode) |
 |---|---|---|
-| 18–20 Nov | Task 1, Task 3, Task 4 | Task 2, Task 5 |
+| 18–20 Nov | Task 1, Task 3, Task 4 | Task 2, Task 5 (Part A done; Part B after Task 3) |
 | 21–23 Nov | Tasks 9, 11 | Task 6, Task 7 |
 | 24–25 Nov | Task 8 (together) | Task 8 (together) |
 | **25 Nov** | **Milestone: open play on 4 headsets** | |
@@ -80,7 +80,9 @@ Assets/FinalProject/
     Players/TableTopAvatarSync.cs              Task 4  SyncState for the player prefab
     Players/TableTopAvatarView.cs              Task 4  draws head/body/hands at mode scale
     Players/PlayerRegistry.cs                  Task 4  static userId -> avatar lookup
-    Board/BoardPieceSync.cs                    Task 5  SyncState for liftable roofs
+    Board/LiftableRoof.cs                      Task 5A (exists) lift a roof, glide back on release
+    Board/BoardVisibility.cs                   Task 5A (exists) hide the board until aligned
+    Board/BoardPieceSync.cs                    Task 5B SyncState for liftable roofs
     Players/TinyViewMath.cs                    Task 6  pure: anchor pose that puts a board point under your feet
     Players/ShrinkGate.cs                      Task 7  pure: may this player shrink now, and why not
     Players/LocalModeController.cs             Task 7  shrink / grow / passthrough / locomotion / fade
@@ -92,7 +94,7 @@ Assets/FinalProject/
     Players/OnboardingPrompts.cs               Task 15
   Editor/
     FinalProjectSceneBuilder.cs                modify in Tasks 1–7 (one helper call per feature)
-    BoardBuilder.cs                            Task 5  generates the graybox board prefab
+    BoardBuilder.cs                            Task 5A (exists) generates the board prefab, layers, materials
     PlayerPrefabBuilder.cs                     Task 4  generates the networked player prefab
   Tests/EditMode/
     FinalProject.Tests.EditMode.asmdef         Task 1
@@ -114,7 +116,7 @@ Sets up EditMode testing and extracts the two-point math from `AprilTagAnchorAli
 
 **Interfaces:**
 - Produces: `static bool AnchorMath.TryPoseFromTwoPoints(Vector3 a, Vector3 b, float yawOffsetDegrees, float minSeparation, out Pose pose, out float separation)` — position = midpoint, rotation = `LookRotation(horizontal(b - a), up) * Euler(0, yawOffset, 0)`, returns false when horizontal separation < `minSeparation`.
-- Produces: `TableTopSettings : ScriptableObject` with `static TableTopSettings Instance` (lazy `Resources.Load<TableTopSettings>("TableTopSettings")`, falls back to `CreateInstance` with defaults and a warning). Fields (defaults): `Scale = 45f` (Range 40–50), `BoardSize = 0.6f`, `PickRadius = 0.03f` (anchor-space meters; ground-ring radius and grab-a-tiny-player radius), `GrowHoldSeconds = 1f`, `TinyMoveSpeed = 2f` (m/s at human scale), `SnapTurnDegrees = 45f`, `AvatarSendRateHz = 30f`, `FadeSeconds = 0.25f`.
+- Produces: `TableTopSettings : ScriptableObject` with `static TableTopSettings Instance` (lazy `Resources.Load<TableTopSettings>("TableTopSettings")`, falls back to `CreateInstance` with defaults and a warning). Fields (defaults): `Scale = 45f` (Range 40–50; the board itself is sized by `BoardBuilder.BoardSize` / `CitySize`, Task 5), `PickRadius = 0.03f` (anchor-space meters; ground-ring radius and grab-a-tiny-player radius), `GrowHoldSeconds = 1f`, `TinyMoveSpeed = 2f` (m/s at human scale), `SnapTurnDegrees = 45f`, `AvatarSendRateHz = 30f`, `FadeSeconds = 0.25f`.
 
 - [ ] **Step 1: Create the test assembly.** `FinalProject.Tests.EditMode.asmdef`: references `FinalProject.Runtime`, `UnityEngine.TestRunner`, `UnityEditor.TestRunner`; `precompiledReferences: ["nunit.framework.dll"]`; `includePlatforms: ["Editor"]`; `overrideReferences: true`; `defineConstraints: ["UNITY_INCLUDE_TESTS"]`.
 - [ ] **Step 2: Write the failing tests** in `AnchorMathTests.cs`:
@@ -219,25 +221,40 @@ For demo day if camera detection fails: the player touches tag A then tag B with
 
 ### Task 5: Graybox city board with liftable roofs (design §5.8)
 
-**Status:** in progress — Alan and Garrett, 2026-11-19. Board and roof code exists (`BoardBuilder.cs`, `LiftableRoof.cs`, `BoardVisibility.cs`, `Board.prefab`) but the steps below have not been reconciled with it yet; see the Progress log.
+**Status:** in progress — Part A done (Alan, Garrett, 2026-11-19); Part B not started, waits on Task 3 (VelNet).
+
+Task 5 has two parts. **Part A** (the local, single-player board) was built by Alan in commit 12bb676 and the prefab generated by Garrett in commit 1ceccfc; the text below describes that code as it is. **Part B** adds roof networking on top of it.
+
+**Decision (Garrett, 2026-11-19): keep Alan's implementation** rather than the original single `BoardPieceSync` that did both grabbing and networking. Alan's code meets every original Task 5 requirement (layers, counts, doorway sizes, 0.5 s return, kinematic `GiantOnly` grab) and improves on it: splitting the local roof behavior (`LiftableRoof`) from the network sync makes roofs testable in the Editor before VelNet exists and keeps each class to one job; `BoardVisibility` fixes the board showing up on the floor before alignment; and the −45° yaw offset makes the board's edges match a square tag mat.
 
 **Files:**
-- Create: `Editor/BoardBuilder.cs` → generates `Assets/FinalProject/Prefabs/Board.prefab`
-- Create: `Scripts/Board/BoardPieceSync.cs`
-- Modify: scene builder (instantiate the board under the `Shared World Anchor`; register each roof's `NetworkObject` as a scene object)
+- Part A (exists): `Editor/BoardBuilder.cs` → generates `Assets/FinalProject/Prefabs/Board.prefab` and the materials in `Assets/FinalProject/Materials/Board/`; `Scripts/Board/LiftableRoof.cs`; `Scripts/Board/BoardVisibility.cs`; `Editor/FinalProjectSceneBuilder.cs` (calls `BoardBuilder.Build()`, puts the board under the `Shared World Anchor`, adds `GiantOnly` to the rig's interactors, sets the aligner's yaw offset to −45°); `XR Interaction Toolkit` added to both asmdefs.
+- Part B (to do): Create `Scripts/Board/BoardPieceSync.cs`; Modify `Editor/BoardBuilder.cs` (add `NetworkObject` + `BoardPieceSync` to each roof) and the scene builder (register the roofs as VelNet scene objects).
 
-**Interfaces:**
-- Produces: layer **`BoardWalkable`** (ground and walkable surfaces, used by Task 7's drop raycast) and interaction layer **`GiantOnly`** (roofs; Task 7 removes it from interactors in tiny mode).
-- Produces: `Board.prefab`: root at anchor origin, 0.6 m × 0.6 m ground slab (top surface at y = 0), streets, ≥ 12 graybox buildings, ≥ 8 liftable roofs over enterable rooms, ≥ 2 tunnels and ≥ 2 arcades, all with box colliders. Sizes in anchor meters assume a 1.7 m player is 1.7/S tall (doorways ≥ 2.2/S tall, ≥ 1.2/S wide).
-- Produces: `BoardPieceSync : SyncState` on each roof: sends anchor-space pose + `bool Held`. On `XRGrabInteractable.selectEntered` → `networkObject.TakeOwnership()`; non-owners set `Rigidbody.isKinematic = true` and smooth toward the received pose (snap when `receivingPackedState`). On release the owner returns the roof to its rest pose over 0.5 s (planner's call for design §9: keeps the city intact). If the owner leaves (`VelNetManager.OnPlayerLeft` with that player), the master client takes ownership and returns the roof to rest. `XRGrabInteractable`: movement type Kinematic, `throwOnDetach = false`, interaction layer `GiantOnly`.
+**Interfaces (Part A, as built):**
+- Layers: physics layer **`BoardWalkable`** on the street slab and the nine block sidewalks only (not roofs, cars or buildings), used by Task 7's figure-drop raycast. XRI interaction layer **`GiantOnly`** on every roof; `BoardBuilder.AddGiantOnlyLayerToInteractors(GameObject rig)` adds it to every rig interactor that uses Default (Task 7 removes it again in tiny mode). `BoardBuilder.EnsurePhysicsLayer(string)` / `EnsureInteractionLayer(string)` create the layers if missing.
+- Units: `BoardBuilder.BoardSize = 0.6f` (m on the table) and `BoardBuilder.CitySize = 27f` ("city meters"). The prefab's `City` child is scaled by `BoardSize / CitySize`, so one city meter is one human meter when S = 45. Doorways 2.6 × 1.6 and gaps ≥ 1.35 city m stay passable for S = 40–50.
+- Layout (`Board.prefab`, origin between the tags, street level y = 0): 3 × 3 blocks split by four 3.5 m streets; 8 enterable one-room houses on the corner blocks, each with a red liftable roof (red = liftable) and a chimney; a tunnel block north and south; an arcade block east and west; a fountain plaza in the center; 4 parked cars for cover; a 1 m border wall with a 4 m collider so tiny players can't leave the board. Builder log: 12 buildings, 8 roofs, 2 tunnels, 2 arcades.
+- Board orientation: tags on opposite corners of a square mat; the scene builder sets `AprilTagAnchorAligner.m_YawOffsetDegrees = -45` so the anchor's axes run along the board edges, tag A at the (−X, −Z) corner and tag B at (+X, +Z). Editor simulated tags at (−0.3, 0.75, 0.7) and (0.3, 0.75, 1.3).
+- `LiftableRoof : MonoBehaviour` (requires `XRGrabInteractable`; kinematic Rigidbody, no gravity, movement type Kinematic, `throwOnDetach = false`, `useDynamicAttach = true`): `bool AutoReturn` (default true), `bool IsHeld`, `bool IsReturning`, `Pose RestLocalPose` (relative to its parent house), `event Action<LiftableRoof> Grabbed`, `event Action<LiftableRoof> Released` (fires when the last local hand lets go), `void ReturnToRest()` (glides back over `m_ReturnSeconds = 0.5f`, smoothstep), `void SnapToRest()`.
+- `BoardVisibility : MonoBehaviour` on the board root: hides every renderer and collider under the board while `SharedWorldAnchor.IsAligned` is false (GameObjects stay active so components keep running).
 
-- [ ] **Step 1: Implement `BoardBuilder`** (menu **Final Project > Rebuild Board Prefab**) and call it from `FinalProjectSceneBuilder.Build()` before placing the board. If VelNet refuses `NetworkObject`s that are not scene roots, make each roof a root object that follows its board slot in `LateUpdate`, and note it in the code.
-- [ ] **Step 2: Implement `BoardPieceSync`.**
-- [ ] **Step 3: Editor check.** Rebuild; Play with simulated tags. Expect: the city sits on the simulated table, centered between the tags; roofs can be grabbed with the simulated hand/controller and spring back on release.
-- [ ] **Step 4: Two-client check.** One player lifts a roof. Expect: the other sees it move smoothly and settle back. Both grab the same roof: the second grab takes ownership, no jitter, no duplicate.
-- [ ] **Step 5: Owner-left check.** One client grabs a roof and quits the app while holding it. Expect: within ~2 s the roof returns to rest on the other client and can be grabbed.
-- [ ] **Step 6: Headset frame-rate check.** With the board visible, OVR Metrics Tool shows a steady 72+ fps on a Quest 3S.
-- [ ] **Step 7: Commit** — `feat: graybox city board with networked liftable roofs`
+**Interfaces (Part B, to build):**
+- Produces: `BoardPieceSync : SyncState` on each roof, next to `LiftableRoof`. Sends the roof's **local pose relative to its parent house** plus `bool Held` (the house never moves within the board, so this is already board-relative, and it avoids anchor conversions; planner's call). Owner: on `LiftableRoof.Grabbed` → `networkObject.TakeOwnership()`; keeps `AutoReturn = true` so release glides home and the glide is streamed. Non-owners: `AutoReturn = false`, smooth toward the received pose (snap when `receivingPackedState`). If the owner leaves (`VelNetManager.OnPlayerLeft` with that player), the master client takes ownership and calls `ReturnToRest()`.
+- Roofs stay nested inside `Board.prefab`; the board root is **not** a `NetworkObject`, so no network objects nest. If VelNet refuses `NetworkObject`s that are not scene roots, make each roof a root object that follows its board slot in `LateUpdate`, and note it in the code and here.
+
+**Part A steps**
+- [x] **Step A1: `BoardBuilder`** (menu **Final Project > Rebuild Board Prefab**), called from `FinalProjectSceneBuilder.Build()` before placing the board. *(Alan, 12bb676)*
+- [x] **Step A2: `LiftableRoof` and `BoardVisibility`**, roofs created by the builder with the settings above. *(Alan, 12bb676)*
+- [x] **Step A3: Generate the prefab and rebuild the scene.** *(Garrett, 1ceccfc)*
+- [ ] **Step A4: Editor check.** Rebuild; Play with simulated tags. Expect: the city is hidden until the simulated alignment completes, then sits on the simulated table with its edges along the world axes; roofs can be grabbed with the simulated hand/controller and glide back on release. *(Not recorded as done; whoever runs it, tick it here.)*
+- [ ] **Step A5: Headset frame-rate check.** With the board visible, OVR Metrics Tool shows a steady 72+ fps on a Quest 3S. If not, merge or static-batch the board meshes (the builder makes one GameObject per box).
+
+**Part B steps** (after Task 3)
+- [ ] **Step B1: Implement `BoardPieceSync`** and add `NetworkObject` + `BoardPieceSync` to each roof in `BoardBuilder`; register the roofs as scene objects in the scene builder.
+- [ ] **Step B2: Two-client check.** One player lifts a roof. Expect: the other sees it move smoothly and glide back. Both grab the same roof: the second grab takes ownership, no jitter, no duplicate.
+- [ ] **Step B3: Owner-left check.** One client grabs a roof and quits the app while holding it. Expect: within ~2 s the roof returns to rest on the other client and can be grabbed.
+- [ ] **Step B4: Commit** — `feat: networked liftable roofs`
 
 ---
 
@@ -366,6 +383,7 @@ Newest last. One line per finished step or session: `- YYYY-MM-DD, <person>: <wh
 
 - 2026-11-18, Garrett: FinalProject scene builder, AprilTag alignment (camera + simulated sources), debug view. Done before this plan was written; it is the starting point the tasks build on.
 - 2026-11-18, Garrett: design doc revised (board scales instead of rig; experience left open) and this plan written.
-- 2026-11-19, Alan: `BoardBuilder.cs`, `Scripts/Board/LiftableRoof.cs`, `Scripts/Board/BoardVisibility.cs` (commit 12bb676, "Updated map"). Overlaps Task 5. **Not yet reconciled:** Task 5's steps still describe `BoardPieceSync`; update Task 5 to match this code.
-- 2026-11-19, Garrett: generated `Board.prefab` and board materials (commit 1ceccfc). Overlaps Task 5; same reconciliation note.
+- 2026-11-19, Alan: `BoardBuilder.cs`, `Scripts/Board/LiftableRoof.cs`, `Scripts/Board/BoardVisibility.cs` (commit 12bb676, "Updated map"). This is Task 5 Part A.
+- 2026-11-19, Garrett: generated `Board.prefab` and board materials (commit 1ceccfc). Task 5 Part A.
 - 2026-11-19, Garrett: added the plan-tracking rules to `CLAUDE.md` / `AGENTS.md`, this Progress log, and Status lines.
+- 2026-11-19, Garrett: reconciled Task 5 with Alan's board code: split into Part A (local board, done except the Editor and frame-rate checks) and Part B (roof networking, after Task 3); `BoardPieceSync` now builds on `LiftableRoof` and syncs the roof's pose relative to its house. Removed `BoardSize` from `TableTopSettings` (Task 1), since `BoardBuilder` owns the board size.
