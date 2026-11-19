@@ -12,6 +12,8 @@
 
 **Spec:** `AgentReference/TableTopDesignPlan.md` (read it first; this plan argues from it). Also `CLAUDE.md` for how the scene is generated.
 
+**Tracking (two machines, two agents):** this file is how Garrett's and Alan's agents stay in sync. Follow "Keep the design and implementation plans current" in `CLAUDE.md` / `AGENTS.md`: pull first, claim a task with a `**Status:**` line under its heading, tick steps as they're done, rewrite steps that turned out differently, and add a line to the **Progress log** at the bottom.
+
 ## Global Constraints
 
 - Unity **6000.3.22f1**; Android build target; Quest 3 / 3S; Player Settings → Internet Access = **Require**.
@@ -217,6 +219,8 @@ For demo day if camera detection fails: the player touches tag A then tag B with
 
 ### Task 5: Graybox city board with liftable roofs (design §5.8)
 
+**Status:** in progress — Alan and Garrett, 2026-11-19. Board and roof code exists (`BoardBuilder.cs`, `LiftableRoof.cs`, `BoardVisibility.cs`, `Board.prefab`) but the steps below have not been reconciled with it yet; see the Progress log.
+
 **Files:**
 - Create: `Editor/BoardBuilder.cs` → generates `Assets/FinalProject/Prefabs/Board.prefab`
 - Create: `Scripts/Board/BoardPieceSync.cs`
@@ -353,3 +357,15 @@ Files: `Scripts/Players/OnboardingPrompts.cs`.
 - [ ] Android build of the commit that was demoed; GitHub Release with the APK.
 - [ ] README: team members, purpose, how to run and join (devices, printed tag mat: tagStandard41h12 IDs 0 and 1, 10 cm, opposite corners; server host/port), links (website, video, release), design decisions (from the design doc, including why the board scales instead of the rig), AI usage with 3–5 real prompts.
 - [ ] Commit: `docs: README for release`.
+
+---
+
+## Progress log
+
+Newest last. One line per finished step or session: `- YYYY-MM-DD, <person>: <what changed> (Task N)`.
+
+- 2026-11-18, Garrett: FinalProject scene builder, AprilTag alignment (camera + simulated sources), debug view. Done before this plan was written; it is the starting point the tasks build on.
+- 2026-11-18, Garrett: design doc revised (board scales instead of rig; experience left open) and this plan written.
+- 2026-11-19, Alan: `BoardBuilder.cs`, `Scripts/Board/LiftableRoof.cs`, `Scripts/Board/BoardVisibility.cs` (commit 12bb676, "Updated map"). Overlaps Task 5. **Not yet reconciled:** Task 5's steps still describe `BoardPieceSync`; update Task 5 to match this code.
+- 2026-11-19, Garrett: generated `Board.prefab` and board materials (commit 1ceccfc). Overlaps Task 5; same reconciliation note.
+- 2026-11-19, Garrett: added the plan-tracking rules to `CLAUDE.md` / `AGENTS.md`, this Progress log, and Status lines.
