@@ -18,6 +18,7 @@
     "com.unity.xr.management": "4.6.0",
     "com.unity.xr.meta-openxr": "2.5.1",
     "com.unity.xr.openxr": "1.17.1",
+    "edu.uga.engr.vel.velnet": "2.0.19",
     "jp.keijiro.apriltag": "1.0.3",
     "com.unity.modules.accessibility": "1.0.0",
     "com.unity.modules.adaptiveperformance": "1.0.0",
@@ -60,6 +61,13 @@
       "url": "https://registry.npmjs.com",
       "scopes": [
         "jp.keijiro"
+      ]
+    },
+    {
+      "name": "VEL",
+      "url": "https://vel-registry.invalid",
+      "scopes": [
+        "edu.uga"
       ]
     }
   ]
