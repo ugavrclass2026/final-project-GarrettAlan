@@ -3,6 +3,7 @@
     "rootNamespace": "FinalProject.Tests",
     "references": [
         "FinalProject.Runtime",
+        "VelNet",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

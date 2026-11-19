@@ -1,6 +1,6 @@
 # Table Top Scene: Design
 
-> Status: design approved in conversation on 13 Nov 2026; this document is the written version. Revised 18 Nov 2026: tiny mode now scales the board up instead of shrinking the rig (§4, §5.5), and the experience on top of the platform is left open (§5.7). Revised 19 Nov 2026: board layout and orientation as built (§5.2, §5.8). Implementation plan: `TableTopImplementationPlan.md`. Earlier working name: "Shrink Down" / "Shrink In" (see `ProjectIdeas.md`, which is an older prototype idea, not the source of truth).
+> Status: design approved in conversation on 13 Nov 2026; this document is the written version. Revised 18 Nov 2026: tiny mode now scales the board up instead of shrinking the rig (§4, §5.5), and the experience on top of the platform is left open (§5.7). Revised 19 Nov 2026: board layout and orientation as built (§5.2, §5.8); avatar look and synced hand state (§5.3). Implementation plan: `TableTopImplementationPlan.md`. Earlier working name: "Shrink Down" / "Shrink In" (see `ProjectIdeas.md`, which is an older prototype idea, not the source of truth).
 > Team: Garrett and Alan (both CSCI 4830, undergraduate; no graduate literature review needed).
 
 ## 1. Intent
@@ -81,7 +81,8 @@ Tiny players live in a 1:1 copy elsewhere in the scene; giants see a scaled copy
 
 ### 5.3 Network model
 - All shared poses are sent **in board-local coordinates** (`board.InverseTransformPoint` to send, `board.TransformPoint` to receive), so any aligned headset reconstructs the same scene.
-- Each player owns their own avatar (Ownership Locked) and syncs: mode (Giant / Tiny / Transitioning), head pose, hand poses, and pinch state.
+- Each player owns their own avatar (Ownership Locked) and syncs: mode (Giant / Tiny / Transitioning), head pose, hand poses, whether each hand is tracked, and pinch/grip state.
+- **Avatar look (as built 19 Nov 2026, graybox until the art pass):** a head sphere with a dark visor on the front, so everyone can see where a player is looking, and two mitten hands that close when the player grips or pinches. Tiny players also get a body hanging below the head, because to giants they need to read as little people standing in the street; giants get no body, since other giants see their real bodies in passthrough and to tiny players a giant is a looming head and hands (§1). Each player has one of six bright colors (picked from their network id) so players are easy to tell apart and tiny ones stand out against the gray city. A hand that loses tracking (or a controller put down) is hidden instead of freezing in mid-air.
 - Shared board objects (e.g. roofs) are scene network objects: grabbing takes ownership; non-owners are kinematic and apply updates.
 - Whatever experience is chosen (§5.7) keeps its state on one network object owned by the master client, with events sent to the owner as RPCs.
 - Late joiners get the current board state from the owner via VelNet's `IPackState` snapshot (secondary goal, see §6).

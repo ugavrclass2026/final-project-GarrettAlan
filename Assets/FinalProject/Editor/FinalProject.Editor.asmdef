@@ -8,6 +8,7 @@
         "Unity.XR.MetaOpenXR",
         "Unity.XR.OpenXR",
         "Unity.XR.Interaction.Toolkit",
+        "Unity.InputSystem",
         "VelNet"
     ],
     "includePlatforms": [

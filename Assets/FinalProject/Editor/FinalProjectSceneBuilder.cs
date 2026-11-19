@@ -66,6 +66,7 @@ namespace FinalProject.Editor
             EnsureSettingsAsset();
             var debugMaterial = EnsureDebugMaterial();
             var boardPrefab = BoardBuilder.Build(); // regenerate the city so the scene always uses the current layout
+            PlayerPrefabBuilder.Build(); // networked avatar, spawned once per headset (loaded by path below)
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -163,7 +164,22 @@ namespace FinalProject.Editor
             velNetManager.autoLogin = true;
             velNetManager.autoReconnect = true;
             velNetManager.debugMessages = true; // join/leave logs while bringing networking up; revisit in Task 8
-            velNetObject.AddComponent<NetworkBootstrap>();
+            var bootstrap = velNetObject.AddComponent<NetworkBootstrap>();
+            // Loaded here rather than kept from Build(): creating the new scene can unload the asset
+            // and leave a stale (null) reference.
+            var playerPrefab = AssetDatabase.LoadAssetAtPath<NetworkObject>(PlayerPrefabBuilder.PrefabPath);
+            if (playerPrefab != null)
+            {
+                // Every build must list the same prefabs, in the same order (VelNet spawns by name).
+                velNetManager.prefabs.Add(playerPrefab);
+                var bootstrapSO = new SerializedObject(bootstrap);
+                bootstrapSO.FindProperty("m_PlayerPrefab").objectReferenceValue = playerPrefab;
+                bootstrapSO.ApplyModifiedPropertiesWithoutUndo();
+            }
+            else
+            {
+                Debug.LogError("[FinalProjectSceneBuilder] No player prefab; avatars won't spawn.");
+            }
 
             // TEMPORARY debug visuals.
             var debugObject = new GameObject("DEBUG Anchor Visuals");
