@@ -2,6 +2,7 @@ using System.Linq;
 using FinalProject.Anchoring;
 using FinalProject.Board;
 using FinalProject.DebugTools;
+using FinalProject.Networking;
 using Unity.XR.CoreUtils;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -9,6 +10,7 @@ using UnityEngine;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.OpenXR;
 using UnityEngine.XR.OpenXR.Features.Meta;
+using VelNet;
 
 namespace FinalProject.Editor
 {
@@ -39,6 +41,11 @@ namespace FinalProject.Editor
         // rectangular one use -atan(width / depth) in degrees instead.
         const float k_YawOffsetDegrees = -45f;
 
+        // VelNet server. The lab's public test server for now; for the demo, switch these to the local
+        // server on the travel router (Task 8, Step 7) and rebuild the scene.
+        const string k_VelNetHost = "velnet-server.invalid";
+        const int k_VelNetPort = 5002;
+
         [MenuItem("Final Project/Rebuild FinalProject Scene")]
         static void BuildFromMenu()
         {
@@ -55,6 +62,7 @@ namespace FinalProject.Editor
         public static void Build()
         {
             EnableCameraImageSupport();
+            PlayerSettings.Android.forceInternetPermission = true; // Internet Access = Require, so Quest builds can reach VelNet
             EnsureSettingsAsset();
             var debugMaterial = EnsureDebugMaterial();
             var boardPrefab = BoardBuilder.Build(); // regenerate the city so the scene always uses the current layout
@@ -145,6 +153,17 @@ namespace FinalProject.Editor
             sources.GetArrayElementAtIndex(0).objectReferenceValue = detector;
             sources.GetArrayElementAtIndex(1).objectReferenceValue = simulated;
             alignerSO.ApplyModifiedPropertiesWithoutUndo();
+
+            // Networking: VelNetManager connects and logs in by itself; NetworkBootstrap joins the room
+            // and spawns this player's avatar. A root object, since VelNet network objects can't nest.
+            var velNetObject = new GameObject("VelNet");
+            var velNetManager = velNetObject.AddComponent<VelNetManager>();
+            velNetManager.host = k_VelNetHost;
+            velNetManager.port = k_VelNetPort;
+            velNetManager.autoLogin = true;
+            velNetManager.autoReconnect = true;
+            velNetManager.debugMessages = true; // join/leave logs while bringing networking up; revisit in Task 8
+            velNetObject.AddComponent<NetworkBootstrap>();
 
             // TEMPORARY debug visuals.
             var debugObject = new GameObject("DEBUG Anchor Visuals");

@@ -176,20 +176,23 @@ For demo day if camera detection fails: the player touches tag A then tag B with
 
 ### Task 3: VelNet install and session bootstrap
 
+**Status:** done — Garrett, 2026-11-19
+
 **Files:**
-- Modify: `Packages/manifest.json` (add scoped registry `{ "name": "VEL", "url": "https://vel-registry.invalid", "scopes": ["edu.uga"] }` and dependency `"edu.uga.engr.vel.velnet": "2.0.17"`)
-- Modify: `Assets/FinalProject/Scripts/FinalProject.Runtime.asmdef` (add reference `VelNet`)
+- Modify: `Packages/manifest.json` (add scoped registry `{ "name": "VEL", "url": "https://vel-registry.invalid", "scopes": ["edu.uga"] }` and dependency `"edu.uga.engr.vel.velnet": "2.0.19"`). **Version:** 2.0.19, the newest release (7 Nov 2026), chosen by Garrett when installing; the class example `MultiInteractionExample2026` uses 2.0.18. VelNet has no package dependencies. Every build must come from the same manifest, since RPCs are method indices.
+- Modify: `Assets/FinalProject/Scripts/FinalProject.Runtime.asmdef` and `Assets/FinalProject/Editor/FinalProject.Editor.asmdef` (add reference `VelNet`; the editor assembly needs it because the scene builder sets up `VelNetManager`)
 - Create: `Assets/FinalProject/Scripts/Networking/NetworkBootstrap.cs`
 - Modify: `Assets/FinalProject/Editor/FinalProjectSceneBuilder.cs` (VelNet object; Internet Access = Require via `PlayerSettings.Android.forceInternetPermission = true`)
 
 **Interfaces:**
-- Produces: `NetworkBootstrap : MonoBehaviour`, `[DefaultExecutionOrder(-100)]`, serialized `string m_RoomName = "tabletop"`, `NetworkObject m_PlayerPrefab` (set in Task 4). Subscribes `VelNetManager.OnLoggedIn += () => VelNetManager.JoinRoom(m_RoomName)` and `VelNetManager.OnJoinedRoom += _ => VelNetManager.NetworkInstantiate(m_PlayerPrefab.name)` (skip spawn if prefab null); unsubscribes in `OnDestroy`. Exposes `static string StatusText` (Connecting / Logged in / In room, N players / Disconnected).
-- Scene: a root `VelNet` GameObject with `VelNetManager` (host `velnet-server.invalid`, port `5002`, `autoLogin = true`) and `NetworkBootstrap`. Host and port are builder constants so the demo server (Task 8) is a one-line change.
+- Produces: `NetworkBootstrap : MonoBehaviour`, `[DefaultExecutionOrder(-100)]`, serialized `string m_RoomName = "tabletop"`, `NetworkObject m_PlayerPrefab` (set in Task 4). Subscribes `VelNetManager.OnLoggedIn += () => VelNetManager.JoinRoom(m_RoomName)` and `VelNetManager.OnJoinedRoom += _ => VelNetManager.NetworkInstantiate(m_PlayerPrefab.name)` (skip spawn and log if prefab null). Subscribes in `OnEnable` and unsubscribes in `OnDisable` (VelNet's events are static, so a matched pair avoids double subscriptions). Also exposes `string RoomName`. Namespace `FinalProject.Networking`. Exposes `static string StatusText`, computed from VelNet's state on each read: "Connecting" (not connected yet, or connected but not logged in), "Logged in", "In room, N player(s)", "Disconnected" (was connected before and lost it; VelNet's `autoReconnect` keeps trying).
+- Scene: a root `VelNet` GameObject with `VelNetManager` (host `velnet-server.invalid`, port `5002`, `autoLogin = true`, `autoReconnect = true`, `debugMessages = true` for now) and `NetworkBootstrap`. Host and port are the builder constants `k_VelNetHost` / `k_VelNetPort`, so the demo server (Task 8) is a one-line change. VelNet logs in with the product name (`final-project-GarrettAlan`), so other apps on the same server never share our rooms.
+- **For Task 4:** after a disconnect, VelNet reconnects, logs in and rejoins, and `NetworkBootstrap` spawns the player again on the new `OnJoinedRoom`. Check on the headset that this doesn't leave a duplicate avatar; if it does, destroy the old local avatar before spawning.
 
-- [ ] **Step 1: Add the registry and package**, let Unity resolve, confirm `Library/PackageCache/edu.uga.engr.vel.velnet@*` exists and the project compiles.
-- [ ] **Step 2: Implement `NetworkBootstrap`** and add the `VelNet` object in the scene builder; set Internet Access = Require in the builder.
-- [ ] **Step 3: Two-client check.** Build to a headset, run the Editor too (or two headsets). Enable `VelNetManager.debugMessages`. Expect: both log joining room `tabletop`, and `VelNetManager.PlayerCount == 2` on each.
-- [ ] **Step 4: Commit** — `feat: add VelNet and join the tabletop room`
+- [x] **Step 1: Add the registry and package**, let Unity resolve, confirm `Library/PackageCache/edu.uga.engr.vel.velnet@*` exists and the project compiles. *(Garrett, commit e4040da.)*
+- [x] **Step 2: Implement `NetworkBootstrap`** and add the `VelNet` object in the scene builder; set Internet Access = Require in the builder (`ProjectSettings.asset`: `ForceInternetPermission: 1`). *(Editor Play mode: connected to velnet-server.invalid:5002, logged in, joined `tabletop` with 1 player, UDP up, became master client; simulated alignment unaffected; EditMode tests 4/4.)*
+- [x] **Step 3: Two-client check.** Build to a headset, run the Editor too (or two headsets). Enable `VelNetManager.debugMessages`. Expect: both log joining room `tabletop`, and `VelNetManager.PlayerCount == 2` on each. *(Garrett, 2026-11-19: Quest build + Editor, log showed 2 players.)*
+- [x] **Step 4: Commit** — `feat: add VelNet and join the tabletop room` *(a6eea96)*
 
 ---
 
@@ -391,3 +394,5 @@ Newest last. One line per finished step or session: `- YYYY-MM-DD, <person>: <wh
 - 2026-11-19, Garrett: added the plan-tracking rules to `CLAUDE.md` / `AGENTS.md`, this Progress log, and Status lines.
 - 2026-11-19, Garrett: reconciled Task 5 with Alan's board code: split into Part A (local board, done except the Editor and frame-rate checks) and Part B (roof networking, after Task 3); `BoardPieceSync` now builds on `LiftableRoof` and syncs the roof's pose relative to its house. Removed `BoardSize` from `TableTopSettings` (Task 1), since `BoardBuilder` owns the board size.
 - 2026-11-19, Garrett: EditMode test assembly + `AnchorMathTests` (4 pass), `AnchorMath.TryPoseFromTwoPoints` (now used by `AprilTagAnchorAligner.CompleteAlignment`), `TableTopSettings` + generated `Resources/TableTopSettings.asset`, scene rebuilt; simulated alignment unchanged (Task 1).
+- 2026-11-19, Garrett: VelNet 2.0.19 installed (e4040da); `NetworkBootstrap` + `VelNet` scene object (velnet-server.invalid:5002, room `tabletop`), Internet Access = Require; Editor joins the room. Headset two-client check still to do (Task 3).
+- 2026-11-19, Garrett: headset two-client check passed (Quest + Editor in room `tabletop`, 2 players); Task 3 done (Task 3).
