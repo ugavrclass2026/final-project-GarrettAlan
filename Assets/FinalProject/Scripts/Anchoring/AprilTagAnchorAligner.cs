@@ -283,11 +283,11 @@ namespace FinalProject.Anchoring
             var tagA = RobustAverage(m_Samples[m_TagIdA], m_TagIdA);
             var tagB = RobustAverage(m_Samples[m_TagIdB], m_TagIdB);
 
-            var up = Vector3.up; // Gravity: XR tracking space is gravity-aligned on Quest.
-            var horizontal = Vector3.ProjectOnPlane(tagB.position - tagA.position, up);
-            if (horizontal.magnitude < m_MinTagSeparation)
+            // Midpoint, +Y from gravity, +Z from A to B, then the yaw offset (shared with the manual fallback).
+            if (!AnchorMath.TryPoseFromTwoPoints(tagA.position, tagB.position, m_YawOffsetDegrees, m_MinTagSeparation,
+                    out var pose, out var separation))
             {
-                Debug.LogWarning($"[AprilTagAnchorAligner] Tags {m_TagIdA} and {m_TagIdB} are only {horizontal.magnitude:F3} m apart; expected at least {m_MinTagSeparation} m. Collecting again.", this);
+                Debug.LogWarning($"[AprilTagAnchorAligner] Tags {m_TagIdA} and {m_TagIdB} are only {separation:F3} m apart; expected at least {m_MinTagSeparation} m. Collecting again.", this);
                 foreach (var list in m_Samples.Values)
                     list.Clear();
                 return;
@@ -297,9 +297,6 @@ namespace FinalProject.Anchoring
             if (heightDifference > 0.03f)
                 Debug.LogWarning($"[AprilTagAnchorAligner] Tags differ in height by {heightDifference:F3} m. The table may not be level or a detection is off.", this);
 
-            var rotation = Quaternion.LookRotation(horizontal.normalized, up) * Quaternion.Euler(0f, m_YawOffsetDegrees, 0f);
-            var position = (tagA.position + tagB.position) * 0.5f;
-
             AlignedTagPoseA = tagA;
             AlignedTagPoseB = tagB;
             AlignedToSimulatedTags = m_CollectedSimulatedSamples;
@@ -307,8 +304,8 @@ namespace FinalProject.Anchoring
             if (m_StopSourcesWhenAligned)
                 StopSources();
 
-            m_Anchor.SetAlignedPose(new Pose(position, rotation));
-            Debug.Log($"[AprilTagAnchorAligner] Aligned{(AlignedToSimulatedTags ? " to SIMULATED tags" : "")}. Origin {position.ToString("F3")}, yaw {rotation.eulerAngles.y:F1} deg, tag separation {horizontal.magnitude:F3} m.", this);
+            m_Anchor.SetAlignedPose(pose);
+            Debug.Log($"[AprilTagAnchorAligner] Aligned{(AlignedToSimulatedTags ? " to SIMULATED tags" : "")}. Origin {pose.position.ToString("F3")}, yaw {pose.rotation.eulerAngles.y:F1} deg, tag separation {separation:F3} m.", this);
             SetState(AlignmentState.Aligned);
         }
 

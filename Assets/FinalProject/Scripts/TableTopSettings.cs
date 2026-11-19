@@ -1,0 +1,57 @@
+using UnityEngine;
+
+namespace FinalProject
+{
+    /// <summary>
+    /// Tunable values shared by the whole Table Top Scene, in one asset so values tuned on a headset
+    /// (scale, comfort speeds, send rates) live in one place and survive scene rebuilds. The asset is
+    /// Assets/FinalProject/Resources/TableTopSettings.asset, created by the scene builder if missing
+    /// and never overwritten by it. The board's own size is owned by BoardBuilder (BoardSize / CitySize).
+    /// </summary>
+    [CreateAssetMenu(menuName = "Final Project/Table Top Settings", fileName = ResourceName)]
+    public sealed class TableTopSettings : ScriptableObject
+    {
+        public const string ResourceName = "TableTopSettings";
+
+        [Tooltip("Miniature ratio S: tiny players see the board scaled up by this (design §5.1). Lock after the headset test (Task 8).")]
+        [Range(40f, 50f)] public float Scale = 45f;
+
+        [Tooltip("Anchor-space meters. Radius of a tiny avatar's ground ring and of a giant's grab-a-tiny-player check.")]
+        public float PickRadius = 0.03f;
+
+        [Tooltip("How long the grow button must be held (seconds).")]
+        public float GrowHoldSeconds = 1f;
+
+        [Tooltip("Tiny-mode joystick speed in meters per second at human scale.")]
+        public float TinyMoveSpeed = 2f;
+
+        [Tooltip("Tiny-mode snap-turn angle (degrees).")]
+        public float SnapTurnDegrees = 45f;
+
+        [Tooltip("How often each player's avatar state is sent (Hz).")]
+        public float AvatarSendRateHz = 30f;
+
+        [Tooltip("Fade to/from black when shrinking or growing (seconds).")]
+        public float FadeSeconds = 0.25f;
+
+        static TableTopSettings s_Instance;
+
+        /// <summary>The settings asset from Resources, or defaults (with a warning) if it is missing.</summary>
+        public static TableTopSettings Instance
+        {
+            get
+            {
+                if (s_Instance != null)
+                    return s_Instance;
+                s_Instance = Resources.Load<TableTopSettings>(ResourceName);
+                if (s_Instance == null)
+                {
+                    Debug.LogWarning($"[TableTopSettings] No Resources/{ResourceName} asset found; using defaults. Rebuild the FinalProject scene to create it.");
+                    s_Instance = CreateInstance<TableTopSettings>();
+                    s_Instance.hideFlags = HideFlags.DontSave;
+                }
+                return s_Instance;
+            }
+        }
+    }
+}

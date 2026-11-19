@@ -27,6 +27,7 @@
 - No voice chat. No course credentials in the repo (it is public).
 - Running Unity from the command line needs the Editor **closed**. Commands used below:
   - Tests: `"D:/Unity/Editor/6000.3.22f1/Editor/Unity.exe" -batchmode -nographics -projectPath "D:/Unity/Projects/final-project-GarrettAlan" -runTests -testPlatform EditMode -testResults "Logs/editmode-results.xml" -logFile -` (pass = exit code 0 and `result="Passed"` in the XML). With the Editor open, use Window → General → Test Runner → EditMode → Run All instead.
+  - With the Editor **open**, the Unity CLI (`unity`, from unity.com/install) drives it instead: `unity command test run --mode EditMode --project-path <project>` runs the tests (exit 0 and every `status` `Passed`), and `unity recompile --project-path <project>` reports compile errors. (Garrett's machine, 2026-11-19.)
   - Rebuild scene: `"D:/Unity/Editor/6000.3.22f1/Editor/Unity.exe" -batchmode -nographics -projectPath "D:/Unity/Projects/final-project-GarrettAlan" -executeMethod FinalProject.Editor.FinalProjectSceneBuilder.Build -quit -logFile -` (pass = exit code 0, log contains `[FinalProjectSceneBuilder] Built`), or menu **Final Project > Rebuild FinalProject Scene**.
 
 ## Experience hooks (what a later experience plan builds on)
@@ -106,6 +107,8 @@ Assets/FinalProject/
 
 ### Task 1: Test assembly, shared settings, and `AnchorMath`
 
+**Status:** done — Garrett, 2026-11-19
+
 Sets up EditMode testing and extracts the two-point math from `AprilTagAnchorAligner.CompleteAlignment` so the manual fallback (Task 2) reuses it.
 
 **Files:**
@@ -118,8 +121,8 @@ Sets up EditMode testing and extracts the two-point math from `AprilTagAnchorAli
 - Produces: `static bool AnchorMath.TryPoseFromTwoPoints(Vector3 a, Vector3 b, float yawOffsetDegrees, float minSeparation, out Pose pose, out float separation)` — position = midpoint, rotation = `LookRotation(horizontal(b - a), up) * Euler(0, yawOffset, 0)`, returns false when horizontal separation < `minSeparation`.
 - Produces: `TableTopSettings : ScriptableObject` with `static TableTopSettings Instance` (lazy `Resources.Load<TableTopSettings>("TableTopSettings")`, falls back to `CreateInstance` with defaults and a warning). Fields (defaults): `Scale = 45f` (Range 40–50; the board itself is sized by `BoardBuilder.BoardSize` / `CitySize`, Task 5), `PickRadius = 0.03f` (anchor-space meters; ground-ring radius and grab-a-tiny-player radius), `GrowHoldSeconds = 1f`, `TinyMoveSpeed = 2f` (m/s at human scale), `SnapTurnDegrees = 45f`, `AvatarSendRateHz = 30f`, `FadeSeconds = 0.25f`.
 
-- [ ] **Step 1: Create the test assembly.** `FinalProject.Tests.EditMode.asmdef`: references `FinalProject.Runtime`, `UnityEngine.TestRunner`, `UnityEditor.TestRunner`; `precompiledReferences: ["nunit.framework.dll"]`; `includePlatforms: ["Editor"]`; `overrideReferences: true`; `defineConstraints: ["UNITY_INCLUDE_TESTS"]`.
-- [ ] **Step 2: Write the failing tests** in `AnchorMathTests.cs`:
+- [x] **Step 1: Create the test assembly.** `FinalProject.Tests.EditMode.asmdef`: references `FinalProject.Runtime`, `UnityEngine.TestRunner`, `UnityEditor.TestRunner`; `precompiledReferences: ["nunit.framework.dll"]`; `includePlatforms: ["Editor"]`; `overrideReferences: true`; `defineConstraints: ["UNITY_INCLUDE_TESTS"]`; `autoReferenced: false`; root namespace `FinalProject.Tests` (tests live in that namespace).
+- [x] **Step 2: Write the failing tests** in `AnchorMathTests.cs`:
 
 ```csharp
 [Test] public void Midpoint_IsOrigin() {
@@ -140,13 +143,13 @@ Sets up EditMode testing and extracts the two-point math from `AprilTagAnchorAli
     Assert.That(sep, Is.EqualTo(0.1f).Within(1e-5f));
 }
 ```
-- [ ] **Step 3: Run tests, expect FAIL** (compile error: `AnchorMath` not defined). Command: Tests (Global Constraints).
-- [ ] **Step 4: Implement `AnchorMath.TryPoseFromTwoPoints`** with the semantics in Interfaces.
-- [ ] **Step 5: Run tests, expect PASS.**
-- [ ] **Step 6: Refactor `CompleteAlignment`** to call `AnchorMath.TryPoseFromTwoPoints(tagA.position, tagB.position, m_YawOffsetDegrees, m_MinTagSeparation, out var pose, out var separation)`; keep its existing warnings, sample clearing, and log line unchanged in behavior.
-- [ ] **Step 7: Implement `TableTopSettings`** and add `EnsureSettingsAsset()` to the scene builder (creates `Assets/FinalProject/Resources/TableTopSettings.asset` if missing; never overwrites an existing one so tuned values survive rebuilds).
-- [ ] **Step 8: Rebuild the scene and enter Play mode in the Editor.** Expect: the simulated tags still align (Console shows `[AprilTagAnchorAligner] Aligned to SIMULATED tags`). Run tests again: PASS.
-- [ ] **Step 9: Commit** — `git add Assets/FinalProject && git commit -m "feat: EditMode tests, TableTopSettings, shared two-point anchor math"`
+- [x] **Step 3: Run tests, expect FAIL** (compile error: `AnchorMath` not defined). Command: Tests (Global Constraints). *(Got CS0103 `AnchorMath` x4.)*
+- [x] **Step 4: Implement `AnchorMath.TryPoseFromTwoPoints`** with the semantics in Interfaces. Namespace `FinalProject.Anchoring`. On failure `pose = Pose.identity`; `separation` is always set.
+- [x] **Step 5: Run tests, expect PASS.** *(4/4.)*
+- [x] **Step 6: Refactor `CompleteAlignment`** to call `AnchorMath.TryPoseFromTwoPoints(tagA.position, tagB.position, m_YawOffsetDegrees, m_MinTagSeparation, out var pose, out var separation)`; keep its existing warnings, sample clearing, and log line unchanged in behavior.
+- [x] **Step 7: Implement `TableTopSettings`** (namespace `FinalProject`, `const string ResourceName = "TableTopSettings"`, also a `CreateAssetMenu`) and add `public static TableTopSettings EnsureSettingsAsset()` + `const string SettingsAssetPath` to the scene builder, called at the start of `Build()` (creates `Assets/FinalProject/Resources/TableTopSettings.asset` if missing; never overwrites an existing one so tuned values survive rebuilds).
+- [x] **Step 8: Rebuild the scene and enter Play mode in the Editor.** Expect: the simulated tags still align (Console shows `[AprilTagAnchorAligner] Aligned to SIMULATED tags`). Run tests again: PASS. *(Got: origin (0.000, 0.750, 1.000), yaw 0.0°, separation 0.849 m, same as before the refactor; tests 4/4. Note: every scene rebuild also regenerates `Board.prefab` with new fileIDs, so its diff is large but the content is unchanged. Commit it together with the scene, since the scene references those fileIDs.)*
+- [x] **Step 9: Commit** — `git add Assets/FinalProject && git commit -m "feat: EditMode tests, TableTopSettings, shared two-point anchor math"`
 
 ---
 
@@ -387,3 +390,4 @@ Newest last. One line per finished step or session: `- YYYY-MM-DD, <person>: <wh
 - 2026-11-19, Garrett: generated `Board.prefab` and board materials (commit 1ceccfc). Task 5 Part A.
 - 2026-11-19, Garrett: added the plan-tracking rules to `CLAUDE.md` / `AGENTS.md`, this Progress log, and Status lines.
 - 2026-11-19, Garrett: reconciled Task 5 with Alan's board code: split into Part A (local board, done except the Editor and frame-rate checks) and Part B (roof networking, after Task 3); `BoardPieceSync` now builds on `LiftableRoof` and syncs the roof's pose relative to its house. Removed `BoardSize` from `TableTopSettings` (Task 1), since `BoardBuilder` owns the board size.
+- 2026-11-19, Garrett: EditMode test assembly + `AnchorMathTests` (4 pass), `AnchorMath.TryPoseFromTwoPoints` (now used by `AprilTagAnchorAligner.CompleteAlignment`), `TableTopSettings` + generated `Resources/TableTopSettings.asset`, scene rebuilt; simulated alignment unchanged (Task 1).

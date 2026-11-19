@@ -55,6 +55,7 @@ namespace FinalProject.Editor
         public static void Build()
         {
             EnableCameraImageSupport();
+            EnsureSettingsAsset();
             var debugMaterial = EnsureDebugMaterial();
             var boardPrefab = BoardBuilder.Build(); // regenerate the city so the scene always uses the current layout
 
@@ -191,6 +192,29 @@ namespace FinalProject.Editor
                 EditorUtility.SetDirty(feature);
                 Debug.Log("[FinalProjectSceneBuilder] Enabled Meta Quest Camera 'Camera Image Support' (Android).");
             }
+        }
+
+        public const string SettingsAssetPath = "Assets/FinalProject/Resources/" + TableTopSettings.ResourceName + ".asset";
+
+        /// <summary>
+        /// Creates the shared TableTopSettings asset with default values if it doesn't exist yet. Never
+        /// overwrites an existing one, so values tuned on a headset survive scene rebuilds.
+        /// </summary>
+        public static TableTopSettings EnsureSettingsAsset()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<TableTopSettings>(SettingsAssetPath);
+            if (settings != null)
+                return settings;
+
+            var folder = System.IO.Path.GetDirectoryName(SettingsAssetPath)?.Replace('\\', '/');
+            if (!AssetDatabase.IsValidFolder(folder))
+                AssetDatabase.CreateFolder("Assets/FinalProject", "Resources");
+
+            settings = ScriptableObject.CreateInstance<TableTopSettings>();
+            AssetDatabase.CreateAsset(settings, SettingsAssetPath);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[FinalProjectSceneBuilder] Created {SettingsAssetPath} with default values.");
+            return settings;
         }
 
         static Material EnsureDebugMaterial()
