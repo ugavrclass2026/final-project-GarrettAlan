@@ -9,7 +9,8 @@
         "Unity.XR.OpenXR",
         "Unity.InputSystem",
         "Unity.TextMeshPro",
-        "AprilTag.Runtime"
+        "AprilTag.Runtime",
+        "Unity.XR.Interaction.Toolkit"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

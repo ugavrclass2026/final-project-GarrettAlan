@@ -6,7 +6,8 @@
         "Unity.XR.ARFoundation",
         "Unity.XR.CoreUtils",
         "Unity.XR.MetaOpenXR",
-        "Unity.XR.OpenXR"
+        "Unity.XR.OpenXR",
+        "Unity.XR.Interaction.Toolkit"
     ],
     "includePlatforms": [
         "Editor"

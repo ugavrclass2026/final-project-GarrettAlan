@@ -1,5 +1,6 @@
 using System.Linq;
 using FinalProject.Anchoring;
+using FinalProject.Board;
 using FinalProject.DebugTools;
 using Unity.XR.CoreUtils;
 using UnityEditor;
@@ -26,9 +27,17 @@ namespace FinalProject.Editor
         const string k_DebugMaterialPath = "Assets/FinalProject/Materials/DebugUnlitVertexColor.mat";
         const string k_DebugShaderName = "FinalProject/Debug/Unlit Vertex Color";
 
-        // Simulated tag layout for Editor testing: a 0.6 m-ish diagonal on a 75 cm high table ahead of the player.
-        static readonly Vector3 k_SimTagAPosition = new Vector3(-0.25f, 0.75f, 0.8f);
-        static readonly Vector3 k_SimTagBPosition = new Vector3(0.25f, 0.75f, 1.2f);
+        // Simulated tag layout for Editor testing: opposite corners of a 0.6 m square board on a 75 cm
+        // high table ahead of the player. With the yaw offset below, the board's edges line up with
+        // the world axes in the Editor.
+        static readonly Vector3 k_SimTagAPosition = new Vector3(-0.3f, 0.75f, 0.7f);
+        static readonly Vector3 k_SimTagBPosition = new Vector3(0.3f, 0.75f, 1.3f);
+
+        // The tags sit on opposite corners of a square board, so the A-to-B line is the board's
+        // diagonal. Turning the anchor by -45 degrees lines its axes up with the board's edges, with
+        // tag A at the board's (-X, -Z) corner and tag B at (+X, +Z). Assumes a square mat; for a
+        // rectangular one use -atan(width / depth) in degrees instead.
+        const float k_YawOffsetDegrees = -45f;
 
         [MenuItem("Final Project/Rebuild FinalProject Scene")]
         static void BuildFromMenu()
@@ -47,6 +56,7 @@ namespace FinalProject.Editor
         {
             EnableCameraImageSupport();
             var debugMaterial = EnsureDebugMaterial();
+            var boardPrefab = BoardBuilder.Build(); // regenerate the city so the scene always uses the current layout
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -72,6 +82,7 @@ namespace FinalProject.Editor
             var xrOrigin = rig.GetComponent<XROrigin>();
             xrOrigin.RequestedTrackingOriginMode = XROrigin.TrackingOriginMode.Floor; // world Y = 0 at the real floor
             rig.AddComponent<ARAnchorManager>(); // for pinning the shared anchor to a spatial anchor
+            BoardBuilder.AddGiantOnlyLayerToInteractors(rig); // so giants' hands and controllers can lift roofs
 
             // In MR the rig must never move: moving it slides every virtual object relative to the real
             // room, which breaks co-location with the table. The starter rig's locomotion (move, turn,
@@ -91,6 +102,17 @@ namespace FinalProject.Editor
             // Shared world anchor: everything multiuser hangs off this.
             var anchorObject = new GameObject("Shared World Anchor");
             var anchor = anchorObject.AddComponent<SharedWorldAnchor>();
+
+            // The city board lives in the anchor's frame: centered between the tags, street level at y = 0.
+            // It stays hidden until this headset is aligned (BoardVisibility).
+            if (boardPrefab != null)
+            {
+                var board = (GameObject)PrefabUtility.InstantiatePrefab(boardPrefab, scene);
+                board.transform.SetParent(anchorObject.transform, false);
+                var visibilitySO = new SerializedObject(board.GetComponent<BoardVisibility>());
+                visibilitySO.FindProperty("m_Anchor").objectReferenceValue = anchor;
+                visibilitySO.ApplyModifiedPropertiesWithoutUndo();
+            }
 
             // Alignment: camera detector on the headset, simulated tags in the Editor.
             var alignmentObject = new GameObject("Anchor Alignment");
@@ -116,6 +138,7 @@ namespace FinalProject.Editor
             var alignerSO = new SerializedObject(aligner);
             alignerSO.FindProperty("m_Anchor").objectReferenceValue = anchor;
             alignerSO.FindProperty("m_Head").objectReferenceValue = camera.transform;
+            alignerSO.FindProperty("m_YawOffsetDegrees").floatValue = k_YawOffsetDegrees;
             var sources = alignerSO.FindProperty("m_Sources");
             sources.arraySize = 2;
             sources.GetArrayElementAtIndex(0).objectReferenceValue = detector;
