@@ -94,6 +94,7 @@ namespace FinalProject.Editor
             var rig = (GameObject)PrefabUtility.InstantiatePrefab(rigPrefab, scene);
             rig.name = "XR Origin (XR Rig)"; // other code and the plan refer to the rig by this name
             HideLocalHandMeshes(rig);
+            ConfigureHandInteractors(rig);
             var xrOrigin = rig.GetComponent<XROrigin>();
             xrOrigin.RequestedTrackingOriginMode = XROrigin.TrackingOriginMode.Floor; // world Y = 0 at the real floor
             rig.AddComponent<ARAnchorManager>(); // for pinning the shared anchor to a spatial anchor
@@ -225,6 +226,103 @@ namespace FinalProject.Editor
             }
             if (hidden == 0)
                 Debug.LogWarning("[FinalProjectSceneBuilder] No HandVisualizer found on the rig; local hand meshes will show.");
+        }
+
+        /// <summary>
+        /// Bare hands interact by touch only (design §5.4): reach the object and pinch it. Each hand's
+        /// Near-Far interactor keeps near casting but loses far casting, which also hides its ray line
+        /// (XRI only shows the curve while far casting is on). Each hand's Poke interactor is turned off
+        /// as well, since nothing is meant to be pressed by touch; turn it back on if hand UI is added.
+        /// Controllers keep their interactors.
+        /// </summary>
+        static void ConfigureHandInteractors(GameObject rig)
+        {
+            var nearFar = 0;
+            var poke = 0;
+            var gestureDetectorsDisabled = 0;
+            var removedListeners = 0;
+            foreach (var handName in new[] { "Left Hand", "Right Hand" })
+            {
+                var hand = rig.transform.Find("Camera Offset/" + handName);
+                if (hand == null)
+                {
+                    Debug.LogWarning($"[FinalProjectSceneBuilder] Couldn't find the rig's '{handName}'; bare hands keep their default interactors.");
+                    continue;
+                }
+
+                foreach (var interactor in hand.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Interactors.NearFarInteractor>(true))
+                {
+                    interactor.enableFarCasting = false;
+                    interactor.enableNearCasting = true;
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(interactor);
+                    nearFar++;
+                }
+
+                var pokeObjects = new System.Collections.Generic.List<Object>();
+                foreach (var interactor in hand.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Interactors.XRPokeInteractor>(true))
+                {
+                    interactor.gameObject.SetActive(false);
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(interactor.gameObject);
+                    pokeObjects.Add(interactor.gameObject);
+                    poke++;
+                }
+
+                // The hands rig's gesture scripts would undo the two settings above at runtime:
+                // - PokeGestureDetector turns far casting off while the index finger points and back ON
+                //   when it relaxes (so poke and rays don't fight). With poke off and far casting off for
+                //   good it has no job, so its calls are removed and it is disabled.
+                // - MetaSystemGestureDetector hides the hand's Poke and Near-Far interactors during the Meta
+                //   system gesture (palm toward the face) and re-activates them afterwards, which would turn
+                //   Poke back on. Only its Poke calls are removed; hiding Near-Far during the gesture stays,
+                //   so opening the Meta menu never grabs a roof.
+                foreach (var behaviour in hand.GetComponents<MonoBehaviour>())
+                {
+                    if (behaviour == null)
+                        continue;
+                    var typeName = behaviour.GetType().Name;
+                    if (typeName == "PokeGestureDetector")
+                    {
+                        removedListeners += RemovePersistentCalls(behaviour, new[] { "m_PokeGestureStarted", "m_PokeGestureEnded" },
+                            call => call.FindPropertyRelative("m_MethodName").stringValue == "set_enableFarCasting");
+                        behaviour.enabled = false;
+                        PrefabUtility.RecordPrefabInstancePropertyModifications(behaviour);
+                        gestureDetectorsDisabled++;
+                    }
+                    else if (typeName == "MetaSystemGestureDetector")
+                    {
+                        removedListeners += RemovePersistentCalls(behaviour, new[] { "m_SystemGestureStarted", "m_SystemGestureEnded" },
+                            call => pokeObjects.Contains(call.FindPropertyRelative("m_Target").objectReferenceValue));
+                    }
+                }
+            }
+            Debug.Log($"[FinalProjectSceneBuilder] Hands are touch-only: far casting off on {nearFar} Near-Far interactors, {poke} Poke interactors disabled, " +
+                      $"{gestureDetectorsDisabled} poke gesture detectors disabled, {removedListeners} gesture listeners removed.");
+        }
+
+        /// <summary>Deletes the persistent (Inspector-assigned) calls matching <paramref name="shouldRemove"/> from UnityEvent fields.</summary>
+        static int RemovePersistentCalls(MonoBehaviour behaviour, string[] eventFields, System.Func<SerializedProperty, bool> shouldRemove)
+        {
+            var so = new SerializedObject(behaviour);
+            var removed = 0;
+            foreach (var field in eventFields)
+            {
+                var calls = so.FindProperty(field + ".m_PersistentCalls.m_Calls");
+                if (calls == null)
+                {
+                    Debug.LogWarning($"[FinalProjectSceneBuilder] {behaviour.GetType().Name} has no event '{field}'; the hands rig may have changed.");
+                    continue;
+                }
+                for (var i = calls.arraySize - 1; i >= 0; i--)
+                {
+                    if (!shouldRemove(calls.GetArrayElementAtIndex(i)))
+                        continue;
+                    calls.DeleteArrayElementAtIndex(i);
+                    removed++;
+                }
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+            PrefabUtility.RecordPrefabInstancePropertyModifications(behaviour);
+            return removed;
         }
 
         static Transform CreateSimulatedTag(Transform parent, string name, Vector3 position)
