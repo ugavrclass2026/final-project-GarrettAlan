@@ -25,7 +25,11 @@ namespace FinalProject.Editor
     public static class FinalProjectSceneBuilder
     {
         public const string ScenePath = "Assets/Scenes/FinalProject.unity";
-        const string k_XROriginPrefabPath = "Assets/Samples/XR Interaction Toolkit/3.5.1/Starter Assets/Prefabs/XR Origin (XR Rig).prefab";
+        // XRI's hands rig: a prefab variant of the Starter Assets "XR Origin (XR Rig)" that adds Left/Right
+        // Hand objects (pinch-grab Near-Far and Poke interactors) wired into its XRInputModalityManager,
+        // so giants can use bare hands or controllers, switched automatically (design §5.4, Task 18).
+        // Being a variant, it keeps the starter rig's names (Camera Offset/Left Controller, Locomotion).
+        const string k_XROriginPrefabPath = "Assets/Samples/XR Interaction Toolkit/3.5.1/Hands Interaction Demo/Prefabs/XR Origin Hands (XR Rig).prefab";
         const string k_DebugMaterialPath = "Assets/FinalProject/Materials/DebugUnlitVertexColor.mat";
         const string k_DebugShaderName = "FinalProject/Debug/Unlit Vertex Color";
 
@@ -80,15 +84,16 @@ namespace FinalProject.Editor
             // AR Session: drives the AR Foundation subsystems (camera/passthrough, anchors).
             new GameObject("AR Session").AddComponent<ARSession>();
 
-            // XR rig: XRI starter rig (controllers + hands, switched automatically by its modality manager).
+            // XR rig: XRI hands rig (controllers + tracked hands, switched automatically by its modality manager).
             var rigPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(k_XROriginPrefabPath);
             if (rigPrefab == null)
             {
-                Debug.LogError($"[FinalProjectSceneBuilder] Missing {k_XROriginPrefabPath}. Import the XRI Starter Assets sample.");
+                Debug.LogError($"[FinalProjectSceneBuilder] Missing {k_XROriginPrefabPath}. Import the XRI 'Hands Interaction Demo' sample.");
                 return;
             }
             var rig = (GameObject)PrefabUtility.InstantiatePrefab(rigPrefab, scene);
-            rig.name = "XR Origin (XR Rig)";
+            rig.name = "XR Origin (XR Rig)"; // other code and the plan refer to the rig by this name
+            HideLocalHandMeshes(rig);
             var xrOrigin = rig.GetComponent<XROrigin>();
             xrOrigin.RequestedTrackingOriginMode = XROrigin.TrackingOriginMode.Floor; // world Y = 0 at the real floor
             rig.AddComponent<ARAnchorManager>(); // for pinning the shared anchor to a spatial anchor
@@ -194,6 +199,32 @@ namespace FinalProject.Editor
             AddSceneToBuildSettingsFirst(ScenePath);
             AssetDatabase.SaveAssets();
             Debug.Log($"[FinalProjectSceneBuilder] Built {ScenePath}.");
+        }
+
+        /// <summary>
+        /// Giants see their real hands through passthrough, so a virtual hand mesh on top only drifts
+        /// and covers them. Turn off the rig's hand meshes with the XR Hands HandVisualizer's own
+        /// "Draw Meshes" switch, which also disables the mesh controller so tracking can't turn them
+        /// back on. Hand interactors, the hand skeleton and the small pinch indicator keep working.
+        /// </summary>
+        static void HideLocalHandMeshes(GameObject rig)
+        {
+            var hidden = 0;
+            foreach (var behaviour in rig.GetComponentsInChildren<MonoBehaviour>(true))
+            {
+                if (behaviour == null || behaviour.GetType().Name != "HandVisualizer")
+                    continue;
+                var so = new SerializedObject(behaviour);
+                var drawMeshes = so.FindProperty("m_DrawMeshes");
+                if (drawMeshes == null)
+                    continue;
+                drawMeshes.boolValue = false;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                PrefabUtility.RecordPrefabInstancePropertyModifications(behaviour);
+                hidden++;
+            }
+            if (hidden == 0)
+                Debug.LogWarning("[FinalProjectSceneBuilder] No HandVisualizer found on the rig; local hand meshes will show.");
         }
 
         static Transform CreateSimulatedTag(Transform parent, string name, Vector3 position)
