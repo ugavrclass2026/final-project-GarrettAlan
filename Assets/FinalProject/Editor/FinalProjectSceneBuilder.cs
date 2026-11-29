@@ -93,8 +93,8 @@ namespace FinalProject.Editor
             }
             var rig = (GameObject)PrefabUtility.InstantiatePrefab(rigPrefab, scene);
             rig.name = "XR Origin (XR Rig)"; // other code and the plan refer to the rig by this name
-            HideLocalHandMeshes(rig);
             ConfigureHandInteractors(rig);
+            HideLocalControllerModels(rig);
             var xrOrigin = rig.GetComponent<XROrigin>();
             xrOrigin.RequestedTrackingOriginMode = XROrigin.TrackingOriginMode.Floor; // world Y = 0 at the real floor
             rig.AddComponent<ARAnchorManager>(); // for pinning the shared anchor to a spatial anchor
@@ -203,32 +203,6 @@ namespace FinalProject.Editor
         }
 
         /// <summary>
-        /// Giants see their real hands through passthrough, so a virtual hand mesh on top only drifts
-        /// and covers them. Turn off the rig's hand meshes with the XR Hands HandVisualizer's own
-        /// "Draw Meshes" switch, which also disables the mesh controller so tracking can't turn them
-        /// back on. Hand interactors, the hand skeleton and the small pinch indicator keep working.
-        /// </summary>
-        static void HideLocalHandMeshes(GameObject rig)
-        {
-            var hidden = 0;
-            foreach (var behaviour in rig.GetComponentsInChildren<MonoBehaviour>(true))
-            {
-                if (behaviour == null || behaviour.GetType().Name != "HandVisualizer")
-                    continue;
-                var so = new SerializedObject(behaviour);
-                var drawMeshes = so.FindProperty("m_DrawMeshes");
-                if (drawMeshes == null)
-                    continue;
-                drawMeshes.boolValue = false;
-                so.ApplyModifiedPropertiesWithoutUndo();
-                PrefabUtility.RecordPrefabInstancePropertyModifications(behaviour);
-                hidden++;
-            }
-            if (hidden == 0)
-                Debug.LogWarning("[FinalProjectSceneBuilder] No HandVisualizer found on the rig; local hand meshes will show.");
-        }
-
-        /// <summary>
         /// Bare hands interact by touch only (design §5.4): reach the object and pinch it. Each hand's
         /// Near-Far interactor keeps near casting but loses far casting, which also hides its ray line
         /// (XRI only shows the curve while far casting is on). Each hand's Poke interactor is turned off
@@ -297,6 +271,43 @@ namespace FinalProject.Editor
             }
             Debug.Log($"[FinalProjectSceneBuilder] Hands are touch-only: far casting off on {nearFar} Near-Far interactors, {poke} Poke interactors disabled, " +
                       $"{gestureDetectorsDisabled} poke gesture detectors disabled, {removedListeners} gesture listeners removed.");
+        }
+
+        /// <summary>
+        /// The real controllers are visible in passthrough, so a virtual model on top only doubles them
+        /// (design §5.4). Hide each controller's model and the small pointer mesh on its Poke interactor;
+        /// the interaction rays stay.
+        /// </summary>
+        static void HideLocalControllerModels(GameObject rig)
+        {
+            var hidden = 0;
+            foreach (var side in new[] { "Left", "Right" })
+            {
+                var controller = rig.transform.Find($"Camera Offset/{side} Controller");
+                if (controller == null)
+                {
+                    Debug.LogWarning($"[FinalProjectSceneBuilder] Couldn't find the rig's '{side} Controller'; its model stays visible.");
+                    continue;
+                }
+                var model = controller.Find($"{side} Controller Visual");
+                if (model != null)
+                {
+                    model.gameObject.SetActive(false);
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(model.gameObject);
+                    hidden++;
+                }
+                var poke = controller.Find("Poke Interactor");
+                if (poke != null)
+                {
+                    foreach (var pointer in poke.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    {
+                        pointer.enabled = false;
+                        PrefabUtility.RecordPrefabInstancePropertyModifications(pointer);
+                        hidden++;
+                    }
+                }
+            }
+            Debug.Log($"[FinalProjectSceneBuilder] Hid {hidden} local controller meshes (models and poke pointers); rays stay.");
         }
 
         /// <summary>Deletes the persistent (Inspector-assigned) calls matching <paramref name="shouldRemove"/> from UnityEvent fields.</summary>

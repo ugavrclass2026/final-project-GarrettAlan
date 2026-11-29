@@ -1,6 +1,6 @@
 # Table Top Scene: Design
 
-> Status: design approved in conversation on 13 Nov 2026; this document is the written version. Revised 18 Nov 2026: tiny mode now scales the board up instead of shrinking the rig (§4, §5.5), and the experience on top of the platform is left open (§5.7). Revised 19 Nov 2026: board layout and orientation as built (§5.2, §5.8); avatar look and synced hand state (§5.3). Revised 28 Nov 2026: AprilTag tag-size definition corrected (§3); bare hands interact by touch only, no rays (§5.4). Implementation plan: `TableTopImplementationPlan.md`. Earlier working name: "Shrink Down" / "Shrink In" (see `ProjectIdeas.md`, which is an older prototype idea, not the source of truth).
+> Status: design approved in conversation on 13 Nov 2026; this document is the written version. Revised 18 Nov 2026: tiny mode now scales the board up instead of shrinking the rig (§4, §5.5), and the experience on top of the platform is left open (§5.7). Revised 19 Nov 2026: board layout and orientation as built (§5.2, §5.8); avatar look and synced hand state (§5.3). Revised 28 Nov 2026: AprilTag tag-size definition corrected (§3); bare hands interact by touch only, no rays (§5.4); XRI hand mesh shown on your own bare hands (box mittens tried and dropped 29 Nov), controller models hidden (§5.4). Implementation plan: `TableTopImplementationPlan.md`. Earlier working name: "Shrink Down" / "Shrink In" (see `ProjectIdeas.md`, which is an older prototype idea, not the source of truth).
 > Team: Garrett and Alan (both CSCI 4830, undergraduate; no graduate literature review needed).
 
 ## 1. Intent
@@ -88,7 +88,8 @@ Tiny players live in a 1:1 copy elsewhere in the scene; giants see a scaled copy
 - Late joiners get the current board state from the owner via VelNet's `IPackState` snapshot (secondary goal, see §6).
 
 ### 5.4 Giant mode (MR)
-- Color passthrough, no visible virtual body for yourself.
+- Color passthrough. No virtual body for yourself, with one exception: **with bare hands you see XRI's hand mesh over your real hands** (the stock mesh from the XRI hands rig; it follows every finger and changes color on hover/grab). Why (Garrett, 28–29 Nov 2026, after the first headset test): virtual content is drawn over your real hands, since passthrough has no hand occlusion, so near the board you lose track of where your hands are. Simple box mittens were tried first (28 Nov) and dropped because they looked bad; the hand mesh shows the hand far better for no extra work.
+- **Controllers are not drawn** (Garrett, 28 Nov 2026): the real controllers are visible in passthrough, so a virtual model on top only doubles them. Only the interaction rays are drawn.
 - **Input: bare hands or controllers, switched freely.** Quest switches automatically when controllers are picked up or set down. Every giant action works with both: grab with a pinch (hands) or the grip button (controllers).
 - Can grab and lift board pieces (roofs).
 - **With bare hands, interaction is touch only** (Garrett, 28 Nov 2026): reach out and pinch the object itself. No rays, no grabbing from a distance, no poking. Why: the board should feel like a real object on the table (§2 goals), and touch-only grabbing is what makes it feel physical; a ray would also let a giant grab pieces across the table, in front of other players, by accident. Controllers keep their current interaction.
