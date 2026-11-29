@@ -15,7 +15,7 @@ namespace FinalProject.Anchoring
     {
         public readonly int Id;
         public readonly Pose WorldPose;
-        /// <summary>Edge length of the tag's black square, in meters.</summary>
+        /// <summary>AprilTag tag size in meters: edge of the inner white square where it meets the black ring (5 of 9 cells for tagStandard41h12).</summary>
         public readonly float SizeMeters;
         /// <summary>Detector confidence (AprilTag decision margin). Higher is better; 0 for simulated tags.</summary>
         public readonly float DecisionMargin;

@@ -51,7 +51,7 @@ namespace FinalProject.Anchoring
         [SerializeField] Transform m_Head;
 
         [Header("Tags")]
-        [Tooltip("Edge length of the tag's BLACK square in meters (not the white margin, and for tagStandard41h12 not the outer data ring either). Measure the printout: this sets the distance scale of every detection.")]
+        [Tooltip("AprilTag 'tag size' in meters: the edge where the black ring meets the inner white square. For tagStandard41h12 that is 5 of the tag's 9 cells (a tag printed 18 cm across has a 10 cm tag size). Not the outside of the black ring or the whole printout. Measure the printout: this sets the distance scale of every detection.")]
         [SerializeField] float m_TagSizeMeters = 0.10f;
 
         [Tooltip("Ignore detections with a decision margin below this. Rejects false positives.")]

@@ -179,7 +179,7 @@ namespace FinalProject.DebugTools
 
         static Vector3 Flatten(Vector3 local) => new Vector3(local.x, 0f, local.z);
 
-        /// <summary>A cube the size of the tag, sitting on the tag (its bottom face outlines the black square).</summary>
+        /// <summary>A cube the size of the tag, sitting on the tag (its bottom face outlines the inner white square, where the black ring starts).</summary>
         void DrawTagCube(Pose tagPose, float size, Color color)
         {
             var center = tagPose.position + tagPose.rotation * Vector3.up * (size * 0.5f);
