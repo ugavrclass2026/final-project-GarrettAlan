@@ -25,10 +25,11 @@ namespace FinalProject.Editor
     public static class FinalProjectSceneBuilder
     {
         public const string ScenePath = "Assets/Scenes/FinalProject.unity";
-        // Meta Interaction SDK, Unity XR integration (Task 19). Loaded by GUID, as the SDK's own
-        // "Add UnityXR Comprehensive Interaction Rig" wizard does (UnityXRComprehensiveInteractionRigWizard).
-        const string k_XROriginCameraRigGuid = "f9f107e8ecae49048bda9d4fd7e1d1ec";       // XROriginCameraRig.prefab
-        const string k_InteractionRigGuid = "5c149baf016750b42ac7e9cdbc905b96";          // UnityXRComprehensiveInteractionRig.prefab
+        // The XR rig is a hand-configured prefab (Task 19): a variant of Meta's OVRCameraRig with the
+        // Interaction SDK's OVR comprehensive interaction rig, a Unity XR Origin, AR Foundation's
+        // ARCameraManager (passthrough + camera images) and ARAnchorManager, RigInteractionModes,
+        // touch-only hands and locomotion off. Edit it in Prefab Mode; this builder only places it.
+        public const string RigPrefabPath = "Assets/FinalProject/Prefabs/XRCameraRig.prefab";
         const string k_DebugMaterialPath = "Assets/FinalProject/Materials/DebugUnlitVertexColor.mat";
         const string k_DebugShaderName = "FinalProject/Debug/Unlit Vertex Color";
 
@@ -83,25 +84,24 @@ namespace FinalProject.Editor
             // AR Session: drives the AR Foundation subsystems (camera/passthrough, anchors).
             new GameObject("AR Session").AddComponent<ARSession>();
 
-            // XR rig: Unity's XR Origin (AR Foundation needs it for passthrough, camera images and
-            // anchors) with Meta Interaction SDK's Unity XR interaction rig under it: hands and
-            // controllers, merged, with Meta's grab interactors and hand visuals (Task 19).
-            var rig = CreateRig(scene);
-            if (rig == null)
+            // XR rig: the hand-configured rig prefab (see RigPrefabPath). The builder doesn't change it;
+            // it checks the pieces the rest of the scene depends on and wires them below.
+            var rigPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(RigPrefabPath);
+            if (rigPrefab == null)
+            {
+                Debug.LogError($"[FinalProjectSceneBuilder] Missing {RigPrefabPath}. The scene needs the XR rig prefab.");
                 return;
-            var xrOrigin = rig.GetComponent<XROrigin>();
-            xrOrigin.RequestedTrackingOriginMode = XROrigin.TrackingOriginMode.Floor; // world Y = 0 at the real floor
-            rig.AddComponent<ARAnchorManager>(); // for pinning the shared anchor to a spatial anchor
-
-            var camera = xrOrigin.Camera;
-            camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = new Color(0f, 0f, 0f, 0f); // alpha 0 = passthrough shows through
-            camera.gameObject.AddComponent<ARCameraManager>();  // enables Meta passthrough + camera images
-            camera.nearClipPlane = 0.01f; // hands and roofs come close to the eyes at the table
+            }
+            var rig = (GameObject)PrefabUtility.InstantiatePrefab(rigPrefab, scene);
+            if (!ValidateRig(rig, out var xrOrigin, out var camera, out var cameraManager, out var anchorManager))
+                return;
 
             // Shared world anchor: everything multiuser hangs off this.
             var anchorObject = new GameObject("Shared World Anchor");
             var anchor = anchorObject.AddComponent<SharedWorldAnchor>();
+            var anchorSO = new SerializedObject(anchor);
+            anchorSO.FindProperty("m_AnchorManager").objectReferenceValue = anchorManager;
+            anchorSO.ApplyModifiedPropertiesWithoutUndo();
 
             // The city board lives in the anchor's frame: centered between the tags, street level at y = 0.
             // It stays hidden until this headset is aligned (BoardVisibility).
@@ -124,7 +124,7 @@ namespace FinalProject.Editor
             var simTagB = CreateSimulatedTag(alignmentObject.transform, "Simulated Tag 1", k_SimTagBPosition);
 
             var detectorSO = new SerializedObject(detector);
-            detectorSO.FindProperty("m_CameraManager").objectReferenceValue = camera.GetComponent<ARCameraManager>();
+            detectorSO.FindProperty("m_CameraManager").objectReferenceValue = cameraManager;
             detectorSO.FindProperty("m_Head").objectReferenceValue = camera.transform;
             detectorSO.ApplyModifiedPropertiesWithoutUndo();
 
@@ -187,74 +187,39 @@ namespace FinalProject.Editor
         }
 
         /// <summary>
-        /// Builds the XR rig the way Meta's rig wizard does: its XR Origin camera rig, the Unity XR
-        /// comprehensive interaction rig as a child, then the SDK's auto-wiring (which connects the
-        /// rig's data sources to the origin, tracking space and camera). Then switches off what giant
-        /// mode must not have (design §5.4): locomotion, and for bare hands everything but grabbing.
+        /// Checks the rig prefab has what the rest of the scene needs: an XR Origin with its camera and
+        /// floor offset (AR Foundation uses it for session space), ARCameraManager on that camera with a
+        /// transparent background (Unity passthrough and AprilTag camera images), ARAnchorManager
+        /// (spatial anchor for the board) and RigInteractionModes (tiny mode turns locomotion on).
+        /// Logs every problem; returns false only when the scene can't be wired.
         /// </summary>
-        static GameObject CreateRig(UnityEngine.SceneManagement.Scene scene)
+        static bool ValidateRig(GameObject rig, out XROrigin origin, out Camera camera,
+            out ARCameraManager cameraManager, out ARAnchorManager anchorManager)
         {
-            var originPrefab = LoadByGuid<GameObject>(k_XROriginCameraRigGuid);
-            var interactionPrefab = LoadByGuid<GameObject>(k_InteractionRigGuid);
-            if (originPrefab == null || interactionPrefab == null)
+            origin = rig.GetComponentInChildren<XROrigin>(true);
+            camera = origin != null ? origin.Camera : null;
+            cameraManager = camera != null ? camera.GetComponent<ARCameraManager>() : null;
+            anchorManager = rig.GetComponentInChildren<ARAnchorManager>(true);
+
+            if (origin == null || camera == null)
             {
-                Debug.LogError("[FinalProjectSceneBuilder] Meta Interaction SDK Unity XR prefabs not found. Is com.meta.xr.sdk.interaction installed?");
-                return null;
+                Debug.LogError($"[FinalProjectSceneBuilder] {RigPrefabPath} needs an XR Origin with its Camera set (CenterEyeAnchor).");
+                return false;
             }
-
-            var rig = (GameObject)PrefabUtility.InstantiatePrefab(originPrefab, scene);
-            rig.name = "XR Origin (XR Rig)"; // other code and the plan refer to the rig by this name
-            var interactionRig = (GameObject)PrefabUtility.InstantiatePrefab(interactionPrefab, rig.transform);
-            Oculus.Interaction.Editor.UnityObjectAddedBroadcaster.HandleObjectWasAdded(interactionRig);
-            ConfigureInteractionRig(interactionRig);
-            return rig;
-        }
-
-        /// <summary>
-        /// Giant mode (MR) has no locomotion: moving the rig slides every virtual object relative to the
-        /// real room and breaks co-location with the table. Bare hands interact by touch only: they
-        /// keep Meta's hand grab (pinch and palm) and lose the hand ray, distance grab, poke and the
-        /// locomotion hand gestures. Controllers keep Meta's defaults (controller-driven hand grab,
-        /// grip grab, ray) apart from locomotion.
-        /// </summary>
-        static void ConfigureInteractionRig(GameObject interactionRig)
-        {
-            var disabled = 0;
-            void Disable(Transform root, string path)
-            {
-                var target = root.Find(path);
-                if (target == null)
-                {
-                    Debug.LogWarning($"[FinalProjectSceneBuilder] Interaction rig has no '{root.name}/{path}'; it stays as the SDK set it.");
-                    return;
-                }
-                target.gameObject.SetActive(false);
-                PrefabUtility.RecordPrefabInstancePropertyModifications(target.gameObject);
-                disabled++;
-            }
-
-            Disable(interactionRig.transform, "Locomotor");
-            foreach (var side in new[] { "ComprehensiveInteractorsLeft", "ComprehensiveInteractorsRight" })
-            {
-                var interactors = interactionRig.transform.Find(side);
-                if (interactors == null)
-                {
-                    Debug.LogWarning($"[FinalProjectSceneBuilder] Interaction rig has no '{side}'.");
-                    continue;
-                }
-                Disable(interactors, "Interactors/Hand/HandPokeInteractor");
-                Disable(interactors, "Interactors/Hand and No Controller/HandRayInteractor");
-                Disable(interactors, "Interactors/Hand and No Controller/DistanceHandGrabInteractor");
-                Disable(interactors, "Interactors/Hand and No Controller/LocomotionHandInteractorGroup");
-                Disable(interactors, "Interactors/Controller/LocomotionControllerInteractorGroup");
-            }
-            Debug.Log($"[FinalProjectSceneBuilder] Interaction rig: disabled {disabled} objects (locomotion; hand ray, distance grab and poke).");
-        }
-
-        static T LoadByGuid<T>(string guid) where T : Object
-        {
-            var path = AssetDatabase.GUIDToAssetPath(guid);
-            return string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadAssetAtPath<T>(path);
+            if (origin.CameraFloorOffsetObject == null)
+                Debug.LogWarning("[FinalProjectSceneBuilder] Rig XR Origin has no Camera Floor Offset Object; set it to TrackingSpace.");
+            if (cameraManager == null)
+                Debug.LogError("[FinalProjectSceneBuilder] Rig camera has no ARCameraManager: no passthrough and no AprilTag camera images.");
+            if (camera.clearFlags != CameraClearFlags.SolidColor || camera.backgroundColor.a > 0f)
+                Debug.LogWarning("[FinalProjectSceneBuilder] Rig camera background isn't a solid color with alpha 0; passthrough won't show through.");
+            if (anchorManager == null)
+                Debug.LogWarning("[FinalProjectSceneBuilder] Rig has no ARAnchorManager; the board won't be pinned to a spatial anchor.");
+            if (rig.GetComponentInChildren<FinalProject.Players.RigInteractionModes>(true) == null)
+                Debug.LogWarning("[FinalProjectSceneBuilder] Rig has no RigInteractionModes; tiny mode can't switch locomotion on.");
+            foreach (var behaviour in rig.GetComponentsInChildren<MonoBehaviour>(true))
+                if (behaviour != null && behaviour.GetType().Name == "OVRPassthroughLayer")
+                    Debug.LogWarning($"[FinalProjectSceneBuilder] Rig has an OVRPassthroughLayer on '{behaviour.name}'; passthrough should come from Unity's ARCameraManager only.");
+            return true;
         }
 
         static Transform CreateSimulatedTag(Transform parent, string name, Vector3 position)
