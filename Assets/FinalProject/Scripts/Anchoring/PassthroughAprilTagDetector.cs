@@ -81,7 +81,7 @@ namespace FinalProject.Anchoring
         public override string StatusText => CurrentState switch
         {
             State.Stopped => "Camera: stopped",
-            State.Unsupported => "Camera: unavailable here (headset build only)",
+            State.Unsupported => "Camera: unavailable (" + m_UnsupportedReason + ")",
             State.WaitingForPermission => "Camera: waiting for permission",
             State.PermissionDenied => "Camera: permission denied (enable it in Settings > Apps > Permissions)",
             State.WaitingForCamera => "Camera: starting",
@@ -118,6 +118,15 @@ namespace FinalProject.Anchoring
         float m_NextAcquireTime;
         bool m_UsingFallbackExtrinsics;
         Coroutine m_StartupRoutine;
+        // Why the state is Unsupported, shown in StatusText so the headset says what's actually wrong.
+        string m_UnsupportedReason = k_ReasonHeadsetOnly;
+        const string k_ReasonHeadsetOnly = "headset build only; Quest Link has no camera images";
+
+        void SetUnsupported(string reason)
+        {
+            m_UnsupportedReason = reason;
+            CurrentState = State.Unsupported;
+        }
 
         void Reset()
         {
@@ -138,7 +147,10 @@ namespace FinalProject.Anchoring
                     StopCoroutine(m_StartupRoutine);
                     m_StartupRoutine = null;
                 }
-                CurrentState = IsSupported ? State.Stopped : State.Unsupported;
+                if (IsSupported)
+                    CurrentState = State.Stopped;
+                else
+                    SetUnsupported(k_ReasonHeadsetOnly);
             }
         }
 
@@ -164,7 +176,7 @@ namespace FinalProject.Anchoring
         {
             if (!IsSupported)
             {
-                CurrentState = State.Unsupported;
+                SetUnsupported(k_ReasonHeadsetOnly);
                 m_StartupRoutine = null;
                 yield break;
             }
@@ -176,7 +188,7 @@ namespace FinalProject.Anchoring
             if (m_CameraManager == null || m_Head == null)
             {
                 Debug.LogError("[PassthroughAprilTagDetector] Needs an ARCameraManager and a head transform.", this);
-                CurrentState = State.Unsupported;
+                SetUnsupported("no ARCameraManager or head transform on the rig");
                 m_StartupRoutine = null;
                 yield break;
             }
@@ -184,7 +196,7 @@ namespace FinalProject.Anchoring
             if (!IsCameraImageSupportEnabled())
             {
                 Debug.LogError("[PassthroughAprilTagDetector] 'Camera Image Support' is off. Enable it under Project Settings > XR Plug-in Management > OpenXR (Android) > Meta Quest: Camera (Passthrough) gear icon.", this);
-                CurrentState = State.Unsupported;
+                SetUnsupported("Camera Image Support is off in the Android OpenXR settings");
                 m_StartupRoutine = null;
                 yield break;
             }
