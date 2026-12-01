@@ -5,8 +5,10 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.XR.Interaction.Toolkit.Interactables;
-using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using Oculus.Interaction;
+using Oculus.Interaction.Grab;
+using Oculus.Interaction.HandGrab;
+using Oculus.Interaction.Surfaces;
 
 namespace FinalProject.Editor
 {
@@ -31,14 +33,18 @@ namespace FinalProject.Editor
     /// Roofs are all the same red so giants learn "red = can lift".
     ///
     /// Layers. Ground and sidewalks go on the physics layer <see cref="WalkableLayerName"/> (Task 7's
-    /// figure drop accepts only these). Roofs use the interaction layer <see cref="GiantOnlyLayerName"/>
-    /// (Task 7 removes it from the local interactors in tiny mode). Both layers are created if missing.
+    /// figure drop accepts only these); the layer is created if missing.
+    ///
+    /// Roofs are grabbed with Meta Interaction SDK (Task 19): a <see cref="Grabbable"/> on the roof,
+    /// plus the SDK's hand-grab template (HandGrabInteractable for hands and controller-driven hands,
+    /// GrabInteractable for controller grip) and ray-grab template (RayInteractable for the
+    /// controller ray), wired the way the SDK's Quick Actions grab wizards wire them. Tiny players
+    /// can't grab roofs because Task 7 turns the giant interactors off while tiny.
     /// </summary>
     public static class BoardBuilder
     {
         public const string PrefabPath = "Assets/FinalProject/Prefabs/Board.prefab";
         public const string WalkableLayerName = "BoardWalkable";
-        public const string GiantOnlyLayerName = "GiantOnly";
 
         /// <summary>Board width on the table, in meters (design §5.1).</summary>
         public const float BoardSize = 0.6f;
@@ -47,7 +53,9 @@ namespace FinalProject.Editor
         public const float CitySize = 27f;
 
         const string k_MaterialFolder = "Assets/FinalProject/Materials/Board";
-        const string k_InteractionLayerSettingsPath = "Assets/XRI/Settings/Resources/InteractionLayerSettings.asset";
+        // Meta Interaction SDK Quick Actions templates (com.meta.xr.sdk.interaction/Editor/QuickActions/Templates).
+        const string k_HandGrabTemplateGuid = "6ee61821e0d5b094a8d732834b365b21"; // Template_HandGrabInteraction
+        const string k_RayGrabTemplateGuid = "f1c9f92f4fa1883459a0dfa57e136262";  // Template_RayGrabInteraction
 
         // Layout, in city meters.
         const float k_Half = CitySize / 2f;  // 13.5: outer edge of the border wall
@@ -86,7 +94,6 @@ namespace FinalProject.Editor
         public static GameObject Build()
         {
             var walkable = EnsurePhysicsLayer(WalkableLayerName);
-            var giantOnly = EnsureInteractionLayer(GiantOnlyLayerName);
             var palette = EnsurePalette();
 
             // Build in a preview scene so the open scene isn't touched or dirtied.
@@ -101,7 +108,7 @@ namespace FinalProject.Editor
                 city.SetParent(root.transform, false);
                 city.localScale = Vector3.one * (BoardSize / CitySize);
 
-                var writer = new Writer(city, palette, walkable, giantOnly);
+                var writer = new Writer(city, palette, walkable);
                 writer.BuildCity();
 
                 EnsureFolder(System.IO.Path.GetDirectoryName(PrefabPath).Replace('\\', '/'));
@@ -121,30 +128,6 @@ namespace FinalProject.Editor
             }
         }
 
-        /// <summary>
-        /// Lets the rig's grab interactors pick up roofs. The Starter Assets interactors only use the
-        /// "Default" interaction layer; this adds <see cref="GiantOnlyLayerName"/> to every interactor
-        /// that uses Default (the teleport ray, which doesn't, is left alone).
-        /// </summary>
-        public static void AddGiantOnlyLayerToInteractors(GameObject rig)
-        {
-            var index = EnsureInteractionLayer(GiantOnlyLayerName);
-            if (index < 0)
-                return;
-            var bit = 1 << index;
-            var changed = 0;
-            foreach (var interactor in rig.GetComponentsInChildren<XRBaseInteractor>(true))
-            {
-                int mask = interactor.interactionLayers;
-                if ((mask & 1) == 0 || (mask & bit) != 0)
-                    continue;
-                interactor.interactionLayers = mask | bit;
-                PrefabUtility.RecordPrefabInstancePropertyModifications(interactor);
-                changed++;
-            }
-            Debug.Log($"[BoardBuilder] Added interaction layer '{GiantOnlyLayerName}' to {changed} rig interactors.");
-        }
-
         // ---------------------------------------------------------------------------------------
         // City layout
         // ---------------------------------------------------------------------------------------
@@ -154,16 +137,27 @@ namespace FinalProject.Editor
             readonly Transform m_City;
             readonly Palette m_P;
             readonly int m_Walkable;
-            readonly int m_GiantOnly;
+            readonly GameObject m_HandGrabTemplate;
+            readonly GameObject m_RayGrabTemplate;
 
             public int Buildings, Roofs, Tunnels, Arcades;
 
-            public Writer(Transform city, Palette palette, int walkableLayer, int giantOnlyLayer)
+            public Writer(Transform city, Palette palette, int walkableLayer)
             {
                 m_City = city;
                 m_P = palette;
                 m_Walkable = walkableLayer;
-                m_GiantOnly = giantOnlyLayer;
+                m_HandGrabTemplate = LoadTemplate(k_HandGrabTemplateGuid);
+                m_RayGrabTemplate = LoadTemplate(k_RayGrabTemplateGuid);
+            }
+
+            static GameObject LoadTemplate(string guid)
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                var template = string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (template == null)
+                    Debug.LogError($"[BoardBuilder] Meta Interaction SDK template {guid} not found; roofs won't be grabbable. Is com.meta.xr.sdk.interaction installed?");
+                return template;
             }
 
             public void BuildCity()
@@ -319,21 +313,12 @@ namespace FinalProject.Editor
                 roof.transform.localPosition = new Vector3(cx, y, cz);
 
                 float hx = width / 2f + overhang, hz = depth / 2f + overhang;
-                Box(roof.transform, "Slab", new Vector3(-hx, 0f, -hz), new Vector3(hx, thickness, hz), m_P.Roof);
+                var slab = Box(roof.transform, "Slab", new Vector3(-hx, 0f, -hz), new Vector3(hx, thickness, hz), m_P.Roof);
                 // A chimney gives giants something obvious to pinch and shows the roof is a separate piece.
                 var chimney = new Vector3(width * 0.25f, thickness, depth * 0.25f);
                 Box(roof.transform, "Chimney", chimney + new Vector3(-0.3f, 0f, -0.3f), chimney + new Vector3(0.3f, 1f, 0.3f), m_P.Chimney);
 
-                var grab = roof.AddComponent<XRGrabInteractable>(); // adds the Rigidbody it requires
-                var body = roof.GetComponent<Rigidbody>();
-                body.isKinematic = true;
-                body.useGravity = false;
-                grab.movementType = XRBaseInteractable.MovementType.Kinematic;
-                grab.throwOnDetach = false;
-                grab.useDynamicAttach = true; // lift from where it was grabbed instead of snapping to the hand
-                if (m_GiantOnly >= 0)
-                    grab.interactionLayers = 1 << m_GiantOnly;
-                roof.AddComponent<LiftableRoof>();
+                AddRoofGrab(roof, slab.GetComponent<Collider>());
                 Roofs++;
             }
 
@@ -407,6 +392,56 @@ namespace FinalProject.Editor
                 var t = new GameObject(name).transform;
                 t.SetParent(parent, false);
                 return t;
+            }
+
+            /// <summary>
+            /// Makes a roof grabbable with Meta Interaction SDK. The roof keeps a kinematic Rigidbody (it
+            /// never falls or gets pushed); the Grabbable moves its transform directly every frame while
+            /// held, and LiftableRoof glides it home on release.
+            /// </summary>
+            void AddRoofGrab(GameObject roof, Collider rayCollider)
+            {
+                var body = roof.AddComponent<Rigidbody>();
+                body.isKinematic = true;
+                body.useGravity = false;
+
+                var grabbable = roof.AddComponent<Grabbable>();
+                grabbable.InjectOptionalThrowWhenUnselected(false);
+                roof.AddComponent<LiftableRoof>();
+
+                if (m_HandGrabTemplate != null)
+                {
+                    // Hands and controller-driven hands (HandGrabInteractable), controller grip (GrabInteractable).
+                    var handGrab = InstantiateTemplate(m_HandGrabTemplate, roof.transform, "HandGrabInteraction");
+                    var handInteractable = handGrab.GetComponent<HandGrabInteractable>();
+                    handInteractable.InjectRigidbody(body);
+                    handInteractable.InjectSupportedGrabTypes(GrabTypeFlags.Pinch | GrabTypeFlags.Palm);
+                    handInteractable.InjectOptionalPointableElement(grabbable);
+                    var grabInteractable = handGrab.GetComponent<GrabInteractable>();
+                    grabInteractable.InjectRigidbody(body);
+                    grabInteractable.InjectOptionalPointableElement(grabbable);
+                }
+
+                if (m_RayGrabTemplate != null && rayCollider != null)
+                {
+                    // Controller ray (bare hands have their ray turned off, design §5.4).
+                    var rayGrab = InstantiateTemplate(m_RayGrabTemplate, roof.transform, "RayGrabInteraction");
+                    var surface = rayGrab.AddComponent<ColliderSurface>();
+                    surface.InjectCollider(rayCollider);
+                    var rayInteractable = rayGrab.GetComponent<RayInteractable>();
+                    rayInteractable.InjectOptionalPointableElement(grabbable);
+                    rayInteractable.InjectSurface(surface);
+                }
+            }
+
+            /// <summary>A plain (unlinked) copy of an SDK template, so the board prefab doesn't nest package prefabs.</summary>
+            static GameObject InstantiateTemplate(GameObject template, Transform parent, string name)
+            {
+                var go = Object.Instantiate(template, parent, false);
+                go.name = name;
+                go.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                go.transform.localScale = Vector3.one;
+                return go;
             }
 
             static GameObject Box(Transform parent, string name, Vector3 min, Vector3 max, Material material, int layer = 0)
@@ -518,39 +553,6 @@ namespace FinalProject.Editor
             }
             Debug.LogError($"[BoardBuilder] No free physics layer for '{name}'. Using Default.");
             return 0;
-        }
-
-        /// <summary>
-        /// Returns the index of an XRI interaction layer, adding it if missing. XRI's own settings API
-        /// for this is internal, so the settings asset is edited through its serialized field.
-        /// </summary>
-        public static int EnsureInteractionLayer(string name)
-        {
-            var settings = AssetDatabase.LoadMainAssetAtPath(k_InteractionLayerSettingsPath);
-            if (settings == null)
-            {
-                Debug.LogError($"[BoardBuilder] {k_InteractionLayerSettingsPath} not found; can't add interaction layer '{name}'.");
-                return -1;
-            }
-            var so = new SerializedObject(settings);
-            var names = so.FindProperty("m_LayerNames");
-            for (var i = 0; i < names.arraySize; i++)
-                if (names.GetArrayElementAtIndex(i).stringValue == name)
-                    return i;
-            for (var i = 1; i < names.arraySize; i++) // 0 is "Default"
-            {
-                var element = names.GetArrayElementAtIndex(i);
-                if (!string.IsNullOrEmpty(element.stringValue))
-                    continue;
-                element.stringValue = name;
-                so.ApplyModifiedPropertiesWithoutUndo();
-                EditorUtility.SetDirty(settings);
-                AssetDatabase.SaveAssetIfDirty(settings);
-                Debug.Log($"[BoardBuilder] Added interaction layer '{name}' at index {i}.");
-                return i;
-            }
-            Debug.LogError($"[BoardBuilder] No free interaction layer for '{name}'.");
-            return -1;
         }
     }
 }

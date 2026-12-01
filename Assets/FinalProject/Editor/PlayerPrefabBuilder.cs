@@ -4,7 +4,6 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.InputSystem;
 using VelNet;
 
 namespace FinalProject.Editor
@@ -18,7 +17,6 @@ namespace FinalProject.Editor
     {
         public const string PrefabPath = "Assets/FinalProject/Prefabs/TableTopPlayer.prefab";
         const string k_MaterialFolder = "Assets/FinalProject/Materials/Avatar";
-        const string k_InputActionsPath = "Assets/Samples/XR Interaction Toolkit/3.5.1/Starter Assets/XRI Default Input Actions.inputactions";
 
         // Human-scale part sizes (meters). Tiny players are drawn at these sizes times 1/S.
         static readonly Vector3 k_HeadSize = Vector3.one * 0.2f;
@@ -58,13 +56,6 @@ namespace FinalProject.Editor
                 var body = CreatePart(PrimitiveType.Capsule, "Body", visual, k_BodySize, tinted);
                 var leftHand = CreatePart(PrimitiveType.Cube, "Left Hand", visual, k_HandSize, tinted);
                 var rightHand = CreatePart(PrimitiveType.Cube, "Right Hand", visual, k_HandSize, tinted);
-
-                var syncSO = new SerializedObject(sync);
-                SetAction(syncSO, "m_LeftGripAction", "XRI Left Interaction", "Select Value");
-                SetAction(syncSO, "m_RightGripAction", "XRI Right Interaction", "Select Value");
-                SetAction(syncSO, "m_LeftTrackedAction", "XRI Left", "Is Tracked");
-                SetAction(syncSO, "m_RightTrackedAction", "XRI Right", "Is Tracked");
-                syncSO.ApplyModifiedPropertiesWithoutUndo();
 
                 var viewSO = new SerializedObject(view);
                 viewSO.FindProperty("m_Sync").objectReferenceValue = sync;
@@ -108,22 +99,6 @@ namespace FinalProject.Editor
             go.transform.SetParent(parent, false);
             go.transform.localScale = size;
             return go.transform;
-        }
-
-        static void SetAction(SerializedObject so, string property, string mapName, string actionName)
-        {
-            var path = $"{mapName}/{actionName}";
-            foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(k_InputActionsPath))
-            {
-                if (asset is InputActionReference reference && reference.action != null &&
-                    reference.action.actionMap != null && reference.action.actionMap.name == mapName &&
-                    reference.action.name == actionName)
-                {
-                    so.FindProperty(property).objectReferenceValue = reference;
-                    return;
-                }
-            }
-            Debug.LogError($"[PlayerPrefabBuilder] Input action '{path}' not found in {k_InputActionsPath}.");
         }
 
         static Material EnsureMaterial(string name, Color color)

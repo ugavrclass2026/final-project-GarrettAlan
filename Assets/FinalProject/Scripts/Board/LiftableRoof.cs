@@ -1,14 +1,13 @@
 using System;
+using Oculus.Interaction;
 using UnityEngine;
-using UnityEngine.XR.Interaction.Toolkit;
-using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 namespace FinalProject.Board
 {
     /// <summary>
     /// A roof a giant can lift off its building to look inside. While held it follows the hand
-    /// (the <see cref="XRGrabInteractable"/> does that); when released it glides back onto its
-    /// building, so the city stays intact for everyone (implementation plan, Task 5).
+    /// (Meta Interaction SDK's <see cref="Grabbable"/> does that); when released it glides back onto
+    /// its building, so the city stays intact for everyone (implementation plan, Task 5).
     ///
     /// This is the local, single-player half of a roof. The networking (Task 5, BoardPieceSync)
     /// goes on the same object: it takes ownership on grab, and on non-owners it sets
@@ -16,15 +15,20 @@ namespace FinalProject.Board
     ///
     /// The rest pose is stored relative to the parent (the building), so it is in board space and
     /// survives the board being re-aligned or scaled up for tiny mode.
+    ///
+    /// Grabbing (Task 19): the roof's <see cref="Grabbable"/> receives pointer events from a
+    /// HandGrabInteractable (hands, and controller-driven hands), a GrabInteractable (controller
+    /// grip) and a RayInteractable (controller ray); this component only listens to the
+    /// Grabbable's Select / Unselect events. Public API unchanged from the XRI version.
     /// </summary>
     [DisallowMultipleComponent]
-    [RequireComponent(typeof(XRGrabInteractable))]
+    [RequireComponent(typeof(Grabbable))]
     public sealed class LiftableRoof : MonoBehaviour
     {
         [Tooltip("Seconds to glide back onto the building after being released.")]
         [SerializeField] float m_ReturnSeconds = 0.5f;
 
-        XRGrabInteractable m_Grab;
+        Grabbable m_Grab;
         Pose m_RestLocalPose;
         Pose m_ReturnFrom;
         float m_ReturnProgress = -1f; // < 0 when not returning
@@ -32,8 +36,8 @@ namespace FinalProject.Board
         /// <summary>When true (default), the roof returns to rest by itself when released.</summary>
         public bool AutoReturn { get; set; } = true;
 
-        /// <summary>True while any interactor is holding the roof on this headset.</summary>
-        public bool IsHeld => m_Grab != null && m_Grab.isSelected;
+        /// <summary>True while any hand or controller is holding the roof on this headset.</summary>
+        public bool IsHeld => m_Grab != null && m_Grab.SelectingPointsCount > 0;
 
         /// <summary>True while gliding back to the rest pose.</summary>
         public bool IsReturning => m_ReturnProgress >= 0f;
@@ -41,44 +45,47 @@ namespace FinalProject.Board
         /// <summary>The pose on top of its building, relative to the parent transform.</summary>
         public Pose RestLocalPose => m_RestLocalPose;
 
-        /// <summary>Raised when a local interactor grabs the roof.</summary>
+        /// <summary>Raised when a local hand or controller grabs the roof.</summary>
         public event Action<LiftableRoof> Grabbed;
 
-        /// <summary>Raised when the last local interactor lets go.</summary>
+        /// <summary>Raised when the last local hand or controller lets go.</summary>
         public event Action<LiftableRoof> Released;
 
         void Awake()
         {
-            m_Grab = GetComponent<XRGrabInteractable>();
+            m_Grab = GetComponent<Grabbable>();
             m_RestLocalPose = new Pose(transform.localPosition, transform.localRotation);
         }
 
         void OnEnable()
         {
-            m_Grab.selectEntered.AddListener(OnSelectEntered);
-            m_Grab.selectExited.AddListener(OnSelectExited);
+            m_Grab.WhenPointerEventRaised += OnPointerEvent;
         }
 
         void OnDisable()
         {
-            m_Grab.selectEntered.RemoveListener(OnSelectEntered);
-            m_Grab.selectExited.RemoveListener(OnSelectExited);
+            m_Grab.WhenPointerEventRaised -= OnPointerEvent;
             m_ReturnProgress = -1f;
         }
 
-        void OnSelectEntered(SelectEnterEventArgs args)
+        void OnPointerEvent(PointerEvent evt)
         {
-            m_ReturnProgress = -1f;
-            Grabbed?.Invoke(this);
-        }
-
-        void OnSelectExited(SelectExitEventArgs args)
-        {
-            if (m_Grab.isSelected)
-                return; // still held by the other hand
-            Released?.Invoke(this);
-            if (AutoReturn)
-                ReturnToRest();
+            switch (evt.Type)
+            {
+                case PointerEventType.Select:
+                    m_ReturnProgress = -1f;
+                    Grabbed?.Invoke(this);
+                    break;
+                case PointerEventType.Unselect:
+                case PointerEventType.Cancel:
+                    // The Grabbable has already dropped this pointer when the event arrives.
+                    if (m_Grab.SelectingPointsCount > 0)
+                        return; // still held by the other hand
+                    Released?.Invoke(this);
+                    if (AutoReturn)
+                        ReturnToRest();
+                    break;
+            }
         }
 
         /// <summary>Starts gliding back onto the building.</summary>

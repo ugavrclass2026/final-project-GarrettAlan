@@ -10,7 +10,7 @@
         "Unity.InputSystem",
         "Unity.TextMeshPro",
         "AprilTag.Runtime",
-        "Unity.XR.Interaction.Toolkit",
+        "Oculus.Interaction",
         "VelNet"
     ],
     "includePlatforms": [],

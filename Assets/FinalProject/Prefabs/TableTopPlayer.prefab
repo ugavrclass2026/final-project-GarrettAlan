@@ -70,10 +70,6 @@ MonoBehaviour:
   serializationRateHz: 30
   hybridOnChangeCompression: 1
   sendReliable: 0
-  m_LeftGripAction: {fileID: 6558622148059887818, guid: c348712bda248c246b8c49b3db54643f, type: 3}
-  m_RightGripAction: {fileID: -1758520528963094988, guid: c348712bda248c246b8c49b3db54643f, type: 3}
-  m_LeftTrackedAction: {fileID: 840156964685210860, guid: c348712bda248c246b8c49b3db54643f, type: 3}
-  m_RightTrackedAction: {fileID: -7044516463258014562, guid: c348712bda248c246b8c49b3db54643f, type: 3}
   m_DebugPretendTiny: 0
 --- !u!114 &7895440224452441081
 MonoBehaviour:

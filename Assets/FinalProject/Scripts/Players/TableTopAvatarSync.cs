@@ -1,7 +1,7 @@
 using FinalProject.Anchoring;
+using Oculus.Interaction.Input;
 using Unity.XR.CoreUtils;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using VelNet;
 
 namespace FinalProject.Players
@@ -13,26 +13,21 @@ namespace FinalProject.Players
     /// <see cref="TableTopSettings.AvatarSendRateHz"/>; everyone else receives it and
     /// <see cref="TableTopAvatarView"/> draws it.
     ///
-    /// Hands: the XRI starter rig has no separate hand objects. Its Left/Right Controller transforms
-    /// are driven by both controllers and tracked hands (the XRI Position/Rotation actions bind to
-    /// XRController and XRHandDevice), so they are the hand poses in either input mode. Grip comes
-    /// from "Select Value", which is the grip button on a controller and the pinch on a hand.
+    /// Hands (Task 19): read from Meta Interaction SDK's merged hand for each side (the IHand on the
+    /// rig's ComprehensiveInteractorsLeft/Right), which is the tracked hand or, while a controller is
+    /// held, the controller-driven hand. The mitten pose is built from hand joints: centered on the
+    /// middle-finger knuckle, +Z from the wrist toward the fingers, +Y out of the back of the hand.
+    /// Grip is the index pinch strength (the SDK drives it from the controller in controller mode).
     /// </summary>
     public sealed class TableTopAvatarSync : SyncState
     {
-        [Header("Local input (set by PlayerPrefabBuilder)")]
-        [SerializeField] InputActionReference m_LeftGripAction;
-        [SerializeField] InputActionReference m_RightGripAction;
-        [SerializeField] InputActionReference m_LeftTrackedAction;
-        [SerializeField] InputActionReference m_RightTrackedAction;
-
         [Header("Debug (Editor testing before tiny mode exists)")]
         [Tooltip("Owner only: report Mode = Tiny and shrink the sent poses by 1/S toward the board origin, so other headsets see a tiny figure.")]
         [SerializeField] bool m_DebugPretendTiny;
 
         Transform m_Head;
-        Transform m_LeftController;
-        Transform m_RightController;
+        IHand m_LeftHand;
+        IHand m_RightHand;
         bool m_RigSearched;
 
         /// <summary>The owner's VelNet user id, or -1 before ownership is known.</summary>
@@ -85,29 +80,30 @@ namespace FinalProject.Players
             var settings = TableTopSettings.Instance;
             var pretendTiny = m_DebugPretendTiny;
 
-            Pose ToAnchor(Transform t)
+            Pose ToAnchor(Pose world)
             {
-                if (t == null)
-                    return Pose.identity;
-                var world = new Pose(t.position, t.rotation);
                 var local = anchor != null ? anchor.WorldToAnchor(world) : world;
                 if (pretendTiny)
                     local.position /= settings.Scale;
                 return local;
             }
 
+            var head = m_Head != null ? new Pose(m_Head.position, m_Head.rotation) : Pose.identity;
+            var leftTracked = TryGetMittenPose(m_LeftHand, out var left);
+            var rightTracked = TryGetMittenPose(m_RightHand, out var right);
+
             return new AvatarState
             {
                 // Task 7 replaces this with the LocalModeController's mode.
                 Mode = pretendTiny ? PlayerMode.Tiny : PlayerMode.Giant,
                 IsAligned = anchor != null && anchor.IsAligned,
-                Head = ToAnchor(m_Head),
-                LeftHand = ToAnchor(m_LeftController),
-                RightHand = ToAnchor(m_RightController),
-                LeftTracked = m_LeftController != null && ReadButton(m_LeftTrackedAction),
-                RightTracked = m_RightController != null && ReadButton(m_RightTrackedAction),
-                LeftGrip = ReadAxis(m_LeftGripAction),
-                RightGrip = ReadAxis(m_RightGripAction),
+                Head = ToAnchor(head),
+                LeftHand = leftTracked ? ToAnchor(left) : Pose.identity,
+                RightHand = rightTracked ? ToAnchor(right) : Pose.identity,
+                LeftTracked = leftTracked,
+                RightTracked = rightTracked,
+                LeftGrip = leftTracked ? Mathf.Clamp01(m_LeftHand.GetFingerPinchStrength(HandFinger.Index)) : 0f,
+                RightGrip = rightTracked ? Mathf.Clamp01(m_RightHand.GetFingerPinchStrength(HandFinger.Index)) : 0f,
                 ColorIndex = (byte)(Mathf.Max(0, UserId) % TableTopAvatarView.PaletteSize),
             };
         }
@@ -122,23 +118,42 @@ namespace FinalProject.Players
             if (origin == null || origin.Camera == null)
                 return;
             m_Head = origin.Camera.transform;
-            var offset = origin.CameraFloorOffsetObject != null ? origin.CameraFloorOffsetObject.transform : origin.transform;
-            m_LeftController = offset.Find("Left Controller");
-            m_RightController = offset.Find("Right Controller");
-            if (m_LeftController == null || m_RightController == null)
-                Debug.LogWarning("[TableTopAvatarSync] Couldn't find 'Left Controller' / 'Right Controller' under the rig's Camera Offset; hands won't be sent.", this);
+            m_LeftHand = FindSideHand(origin.transform, "ComprehensiveInteractorsLeft");
+            m_RightHand = FindSideHand(origin.transform, "ComprehensiveInteractorsRight");
+            if (m_LeftHand == null || m_RightHand == null)
+                Debug.LogWarning("[TableTopAvatarSync] Couldn't find the Interaction SDK hands (ComprehensiveInteractorsLeft/Right under the XR Origin); hands won't be sent.", this);
         }
 
-        static float ReadAxis(InputActionReference reference)
+        static IHand FindSideHand(Transform root, string name)
         {
-            var action = reference != null ? reference.action : null;
-            return action != null && action.enabled ? Mathf.Clamp01(action.ReadValue<float>()) : 0f;
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                if (t.name == name)
+                    return t.GetComponent<IHand>();
+            return null;
         }
 
-        static bool ReadButton(InputActionReference reference)
+        /// <summary>World pose for the avatar mitten, from the hand's joints; false while untracked.</summary>
+        static bool TryGetMittenPose(IHand hand, out Pose pose)
         {
-            var action = reference != null ? reference.action : null;
-            return action != null && action.enabled && action.ReadValue<float>() > 0.5f;
+            pose = Pose.identity;
+            if (hand == null || !hand.IsTrackedDataValid ||
+                !hand.GetJointPose(HandJointId.HandWristRoot, out var wrist) ||
+                !hand.GetJointPose(HandJointId.HandMiddle1, out var middle) ||
+                !hand.GetJointPose(HandJointId.HandIndex1, out var index) ||
+                !hand.GetJointPose(HandJointId.HandPinky1, out var pinky))
+                return false;
+
+            var forward = middle.position - wrist.position;
+            if (forward.sqrMagnitude < 1e-6f)
+                return false;
+            // Index-to-pinky crossed with forward points out of the back of the hand; the sign flips
+            // between hands because the index finger is on opposite sides.
+            var across = index.position - pinky.position;
+            var back = Vector3.Cross(forward, across) * (hand.Handedness == Handedness.Left ? 1f : -1f);
+            if (back.sqrMagnitude < 1e-8f)
+                return false;
+            pose = new Pose(middle.position, Quaternion.LookRotation(forward.normalized, back.normalized));
+            return true;
         }
 
         protected override void SendState(NetworkWriter networkWriter) => AvatarStateCodec.Write(networkWriter, State);

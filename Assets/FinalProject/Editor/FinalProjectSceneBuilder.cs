@@ -25,11 +25,10 @@ namespace FinalProject.Editor
     public static class FinalProjectSceneBuilder
     {
         public const string ScenePath = "Assets/Scenes/FinalProject.unity";
-        // XRI's hands rig: a prefab variant of the Starter Assets "XR Origin (XR Rig)" that adds Left/Right
-        // Hand objects (pinch-grab Near-Far and Poke interactors) wired into its XRInputModalityManager,
-        // so giants can use bare hands or controllers, switched automatically (design §5.4, Task 18).
-        // Being a variant, it keeps the starter rig's names (Camera Offset/Left Controller, Locomotion).
-        const string k_XROriginPrefabPath = "Assets/Samples/XR Interaction Toolkit/3.5.1/Hands Interaction Demo/Prefabs/XR Origin Hands (XR Rig).prefab";
+        // Meta Interaction SDK, Unity XR integration (Task 19). Loaded by GUID, as the SDK's own
+        // "Add UnityXR Comprehensive Interaction Rig" wizard does (UnityXRComprehensiveInteractionRigWizard).
+        const string k_XROriginCameraRigGuid = "f9f107e8ecae49048bda9d4fd7e1d1ec";       // XROriginCameraRig.prefab
+        const string k_InteractionRigGuid = "5c149baf016750b42ac7e9cdbc905b96";          // UnityXRComprehensiveInteractionRig.prefab
         const string k_DebugMaterialPath = "Assets/FinalProject/Materials/DebugUnlitVertexColor.mat";
         const string k_DebugShaderName = "FinalProject/Debug/Unlit Vertex Color";
 
@@ -84,36 +83,21 @@ namespace FinalProject.Editor
             // AR Session: drives the AR Foundation subsystems (camera/passthrough, anchors).
             new GameObject("AR Session").AddComponent<ARSession>();
 
-            // XR rig: XRI hands rig (controllers + tracked hands, switched automatically by its modality manager).
-            var rigPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(k_XROriginPrefabPath);
-            if (rigPrefab == null)
-            {
-                Debug.LogError($"[FinalProjectSceneBuilder] Missing {k_XROriginPrefabPath}. Import the XRI 'Hands Interaction Demo' sample.");
+            // XR rig: Unity's XR Origin (AR Foundation needs it for passthrough, camera images and
+            // anchors) with Meta Interaction SDK's Unity XR interaction rig under it: hands and
+            // controllers, merged, with Meta's grab interactors and hand visuals (Task 19).
+            var rig = CreateRig(scene);
+            if (rig == null)
                 return;
-            }
-            var rig = (GameObject)PrefabUtility.InstantiatePrefab(rigPrefab, scene);
-            rig.name = "XR Origin (XR Rig)"; // other code and the plan refer to the rig by this name
-            ConfigureHandInteractors(rig);
-            HideLocalControllerModels(rig);
             var xrOrigin = rig.GetComponent<XROrigin>();
             xrOrigin.RequestedTrackingOriginMode = XROrigin.TrackingOriginMode.Floor; // world Y = 0 at the real floor
             rig.AddComponent<ARAnchorManager>(); // for pinning the shared anchor to a spatial anchor
-            BoardBuilder.AddGiantOnlyLayerToInteractors(rig); // so giants' hands and controllers can lift roofs
-
-            // In MR the rig must never move: moving it slides every virtual object relative to the real
-            // room, which breaks co-location with the table. The starter rig's locomotion (move, turn,
-            // teleport, grab-move, climb, jump, and gravity, which makes the rig fall forever with no
-            // floor collider) is therefore off. Tiny (VR) mode will turn on only what it needs.
-            var locomotion = rig.transform.Find("Locomotion");
-            if (locomotion != null)
-                locomotion.gameObject.SetActive(false);
-            else
-                Debug.LogWarning("[FinalProjectSceneBuilder] Couldn't find the rig's Locomotion object to disable.");
 
             var camera = xrOrigin.Camera;
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(0f, 0f, 0f, 0f); // alpha 0 = passthrough shows through
             camera.gameObject.AddComponent<ARCameraManager>();  // enables Meta passthrough + camera images
+            camera.nearClipPlane = 0.01f; // hands and roofs come close to the eyes at the table
 
             // Shared world anchor: everything multiuser hangs off this.
             var anchorObject = new GameObject("Shared World Anchor");
@@ -203,137 +187,74 @@ namespace FinalProject.Editor
         }
 
         /// <summary>
-        /// Bare hands interact by touch only (design §5.4): reach the object and pinch it. Each hand's
-        /// Near-Far interactor keeps near casting but loses far casting, which also hides its ray line
-        /// (XRI only shows the curve while far casting is on). Each hand's Poke interactor is turned off
-        /// as well, since nothing is meant to be pressed by touch; turn it back on if hand UI is added.
-        /// Controllers keep their interactors.
+        /// Builds the XR rig the way Meta's rig wizard does: its XR Origin camera rig, the Unity XR
+        /// comprehensive interaction rig as a child, then the SDK's auto-wiring (which connects the
+        /// rig's data sources to the origin, tracking space and camera). Then switches off what giant
+        /// mode must not have (design §5.4): locomotion, and for bare hands everything but grabbing.
         /// </summary>
-        static void ConfigureHandInteractors(GameObject rig)
+        static GameObject CreateRig(UnityEngine.SceneManagement.Scene scene)
         {
-            var nearFar = 0;
-            var poke = 0;
-            var gestureDetectorsDisabled = 0;
-            var removedListeners = 0;
-            foreach (var handName in new[] { "Left Hand", "Right Hand" })
+            var originPrefab = LoadByGuid<GameObject>(k_XROriginCameraRigGuid);
+            var interactionPrefab = LoadByGuid<GameObject>(k_InteractionRigGuid);
+            if (originPrefab == null || interactionPrefab == null)
             {
-                var hand = rig.transform.Find("Camera Offset/" + handName);
-                if (hand == null)
-                {
-                    Debug.LogWarning($"[FinalProjectSceneBuilder] Couldn't find the rig's '{handName}'; bare hands keep their default interactors.");
-                    continue;
-                }
-
-                foreach (var interactor in hand.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Interactors.NearFarInteractor>(true))
-                {
-                    interactor.enableFarCasting = false;
-                    interactor.enableNearCasting = true;
-                    PrefabUtility.RecordPrefabInstancePropertyModifications(interactor);
-                    nearFar++;
-                }
-
-                var pokeObjects = new System.Collections.Generic.List<Object>();
-                foreach (var interactor in hand.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Interactors.XRPokeInteractor>(true))
-                {
-                    interactor.gameObject.SetActive(false);
-                    PrefabUtility.RecordPrefabInstancePropertyModifications(interactor.gameObject);
-                    pokeObjects.Add(interactor.gameObject);
-                    poke++;
-                }
-
-                // The hands rig's gesture scripts would undo the two settings above at runtime:
-                // - PokeGestureDetector turns far casting off while the index finger points and back ON
-                //   when it relaxes (so poke and rays don't fight). With poke off and far casting off for
-                //   good it has no job, so its calls are removed and it is disabled.
-                // - MetaSystemGestureDetector hides the hand's Poke and Near-Far interactors during the Meta
-                //   system gesture (palm toward the face) and re-activates them afterwards, which would turn
-                //   Poke back on. Only its Poke calls are removed; hiding Near-Far during the gesture stays,
-                //   so opening the Meta menu never grabs a roof.
-                foreach (var behaviour in hand.GetComponents<MonoBehaviour>())
-                {
-                    if (behaviour == null)
-                        continue;
-                    var typeName = behaviour.GetType().Name;
-                    if (typeName == "PokeGestureDetector")
-                    {
-                        removedListeners += RemovePersistentCalls(behaviour, new[] { "m_PokeGestureStarted", "m_PokeGestureEnded" },
-                            call => call.FindPropertyRelative("m_MethodName").stringValue == "set_enableFarCasting");
-                        behaviour.enabled = false;
-                        PrefabUtility.RecordPrefabInstancePropertyModifications(behaviour);
-                        gestureDetectorsDisabled++;
-                    }
-                    else if (typeName == "MetaSystemGestureDetector")
-                    {
-                        removedListeners += RemovePersistentCalls(behaviour, new[] { "m_SystemGestureStarted", "m_SystemGestureEnded" },
-                            call => pokeObjects.Contains(call.FindPropertyRelative("m_Target").objectReferenceValue));
-                    }
-                }
+                Debug.LogError("[FinalProjectSceneBuilder] Meta Interaction SDK Unity XR prefabs not found. Is com.meta.xr.sdk.interaction installed?");
+                return null;
             }
-            Debug.Log($"[FinalProjectSceneBuilder] Hands are touch-only: far casting off on {nearFar} Near-Far interactors, {poke} Poke interactors disabled, " +
-                      $"{gestureDetectorsDisabled} poke gesture detectors disabled, {removedListeners} gesture listeners removed.");
+
+            var rig = (GameObject)PrefabUtility.InstantiatePrefab(originPrefab, scene);
+            rig.name = "XR Origin (XR Rig)"; // other code and the plan refer to the rig by this name
+            var interactionRig = (GameObject)PrefabUtility.InstantiatePrefab(interactionPrefab, rig.transform);
+            Oculus.Interaction.Editor.UnityObjectAddedBroadcaster.HandleObjectWasAdded(interactionRig);
+            ConfigureInteractionRig(interactionRig);
+            return rig;
         }
 
         /// <summary>
-        /// The real controllers are visible in passthrough, so a virtual model on top only doubles them
-        /// (design §5.4). Hide each controller's model and the small pointer mesh on its Poke interactor;
-        /// the interaction rays stay.
+        /// Giant mode (MR) has no locomotion: moving the rig slides every virtual object relative to the
+        /// real room and breaks co-location with the table. Bare hands interact by touch only: they
+        /// keep Meta's hand grab (pinch and palm) and lose the hand ray, distance grab, poke and the
+        /// locomotion hand gestures. Controllers keep Meta's defaults (controller-driven hand grab,
+        /// grip grab, ray) apart from locomotion.
         /// </summary>
-        static void HideLocalControllerModels(GameObject rig)
+        static void ConfigureInteractionRig(GameObject interactionRig)
         {
-            var hidden = 0;
-            foreach (var side in new[] { "Left", "Right" })
+            var disabled = 0;
+            void Disable(Transform root, string path)
             {
-                var controller = rig.transform.Find($"Camera Offset/{side} Controller");
-                if (controller == null)
+                var target = root.Find(path);
+                if (target == null)
                 {
-                    Debug.LogWarning($"[FinalProjectSceneBuilder] Couldn't find the rig's '{side} Controller'; its model stays visible.");
+                    Debug.LogWarning($"[FinalProjectSceneBuilder] Interaction rig has no '{root.name}/{path}'; it stays as the SDK set it.");
+                    return;
+                }
+                target.gameObject.SetActive(false);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(target.gameObject);
+                disabled++;
+            }
+
+            Disable(interactionRig.transform, "Locomotor");
+            foreach (var side in new[] { "ComprehensiveInteractorsLeft", "ComprehensiveInteractorsRight" })
+            {
+                var interactors = interactionRig.transform.Find(side);
+                if (interactors == null)
+                {
+                    Debug.LogWarning($"[FinalProjectSceneBuilder] Interaction rig has no '{side}'.");
                     continue;
                 }
-                var model = controller.Find($"{side} Controller Visual");
-                if (model != null)
-                {
-                    model.gameObject.SetActive(false);
-                    PrefabUtility.RecordPrefabInstancePropertyModifications(model.gameObject);
-                    hidden++;
-                }
-                var poke = controller.Find("Poke Interactor");
-                if (poke != null)
-                {
-                    foreach (var pointer in poke.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-                    {
-                        pointer.enabled = false;
-                        PrefabUtility.RecordPrefabInstancePropertyModifications(pointer);
-                        hidden++;
-                    }
-                }
+                Disable(interactors, "Interactors/Hand/HandPokeInteractor");
+                Disable(interactors, "Interactors/Hand and No Controller/HandRayInteractor");
+                Disable(interactors, "Interactors/Hand and No Controller/DistanceHandGrabInteractor");
+                Disable(interactors, "Interactors/Hand and No Controller/LocomotionHandInteractorGroup");
+                Disable(interactors, "Interactors/Controller/LocomotionControllerInteractorGroup");
             }
-            Debug.Log($"[FinalProjectSceneBuilder] Hid {hidden} local controller meshes (models and poke pointers); rays stay.");
+            Debug.Log($"[FinalProjectSceneBuilder] Interaction rig: disabled {disabled} objects (locomotion; hand ray, distance grab and poke).");
         }
 
-        /// <summary>Deletes the persistent (Inspector-assigned) calls matching <paramref name="shouldRemove"/> from UnityEvent fields.</summary>
-        static int RemovePersistentCalls(MonoBehaviour behaviour, string[] eventFields, System.Func<SerializedProperty, bool> shouldRemove)
+        static T LoadByGuid<T>(string guid) where T : Object
         {
-            var so = new SerializedObject(behaviour);
-            var removed = 0;
-            foreach (var field in eventFields)
-            {
-                var calls = so.FindProperty(field + ".m_PersistentCalls.m_Calls");
-                if (calls == null)
-                {
-                    Debug.LogWarning($"[FinalProjectSceneBuilder] {behaviour.GetType().Name} has no event '{field}'; the hands rig may have changed.");
-                    continue;
-                }
-                for (var i = calls.arraySize - 1; i >= 0; i--)
-                {
-                    if (!shouldRemove(calls.GetArrayElementAtIndex(i)))
-                        continue;
-                    calls.DeleteArrayElementAtIndex(i);
-                    removed++;
-                }
-            }
-            so.ApplyModifiedPropertiesWithoutUndo();
-            PrefabUtility.RecordPrefabInstancePropertyModifications(behaviour);
-            return removed;
+            var path = AssetDatabase.GUIDToAssetPath(guid);
+            return string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadAssetAtPath<T>(path);
         }
 
         static Transform CreateSimulatedTag(Transform parent, string name, Vector3 position)
