@@ -1,6 +1,6 @@
 # Table Top Scene: Design
 
-> Status: design approved in conversation on 13 Nov 2026; this document is the written version. Revised 18 Nov 2026: tiny mode now scales the board up instead of shrinking the rig (§4, §5.5), and the experience on top of the platform is left open (§5.7). Revised 19 Nov 2026: board layout and orientation as built (§5.2, §5.8); avatar look and synced hand state (§5.3). Revised 28 Nov 2026: AprilTag tag-size definition corrected (§3); bare hands interact by touch only, no rays (§5.4); XRI hand mesh shown on your own bare hands (box mittens tried and dropped 29 Nov), controller models hidden (§5.4). Implementation plan: `TableTopImplementationPlan.md`. Earlier working name: "Shrink Down" / "Shrink In" (see `ProjectIdeas.md`, which is an older prototype idea, not the source of truth). Revised 1 Dec 2026: interaction switched from XRI to Meta Interaction SDK for hands and controllers, on Meta's OVR camera rig with Unity passthrough only (§5.4).
+> Status: design approved in conversation on 13 Nov 2026; this document is the written version. Revised 18 Nov 2026: tiny mode now scales the board up instead of shrinking the rig (§4, §5.5), and the experience on top of the platform is left open (§5.7). Revised 19 Nov 2026: board layout and orientation as built (§5.2, §5.8); avatar look and synced hand state (§5.3). Revised 28 Nov 2026: AprilTag tag-size definition corrected (§3); bare hands interact by touch only, no rays (§5.4); XRI hand mesh shown on your own bare hands (box mittens tried and dropped 29 Nov), controller models hidden (§5.4). Implementation plan: `TableTopImplementationPlan.md`. Earlier working name: "Shrink Down" / "Shrink In" (see `ProjectIdeas.md`, which is an older prototype idea, not the source of truth). Revised 1 Dec 2026: interaction switched from XRI to Meta Interaction SDK for hands and controllers, on Meta's OVR camera rig with Unity passthrough only (§5.4). Revised 1 Dec 2026 (docs review): testing setup without the XR Device Simulator (§5.10), XRI mentions updated (§4, §9).
 > Team: Garrett and Alan (both CSCI 4830, undergraduate; no graduate literature review needed).
 
 ## 1. Intent
@@ -54,7 +54,7 @@ The board exists once, at real table size, in a shared board-relative coordinate
 *Revised 18 Nov 2026.* The first version of this approach shrank the tiny player's **rig** by `1/S` instead. It was changed before implementation because in this project:
 1. The spatial anchor that pins the board to the table is an AR trackable *under the XR Origin*, so shrinking or moving the rig would drag the board with it.
 2. The camera's 1 cm near clip would act like ~45 cm at tiny scale and clip the street in front of the player.
-3. Physics and the XRI character controller would have to work at 4 cm sizes.
+3. Physics and the character controller would have to work at 4 cm sizes.
 
 **B. Two worlds: a full-scale world for tiny players, a miniature mirror for giants.**
 Tiny players live in a 1:1 copy elsewhere in the scene; giants see a scaled copy; sync maps between them.
@@ -134,7 +134,7 @@ Other directions worth comparing in that design pass: co-op (giants help tiny pl
 - Camera on only during alignment; low-poly assets; baked lighting where possible.
 
 ### 5.10 Development testing and demo staffing (Claude's call)
-- Not every test needs a room full of headsets: keep a desktop/Editor client working (the MR template's XR Device Simulator plus a second Editor or build) so one person can check sync alone.
+- Not every test needs a room full of headsets: keep an Editor client working so one person can check sync alone (the Editor plus one headset build; in the Editor, `SimulatedTagSource` stands in for the camera and Quest Link stands in for a headset; the XR Device Simulator went away with XRI on 1 Dec).
 - Print two copies of the AprilTag mat so each team member can test at home, including over Thanksgiving.
 - At the demo, visitors play; team members run the experience, spot tiny players, and explain design decisions, filling in as players only when there aren't enough visitors. Plan for up to 6 live headsets for network and frame-rate budgets.
 
@@ -195,7 +195,7 @@ Other directions worth comparing in that design pass: co-op (giants help tiny pl
 ## 9. Left to the builder
 
 - Exact value of `S` within 1:40–1:50 after on-headset testing.
-- Code structure, class names, scene layout, which XRI components to reuse from the MR template.
+- Code structure, class names, scene layout, which Meta Interaction SDK components to use (since 1 Dec; XRI and the MR template's assets were removed).
 - How avatars are rendered (hand mesh vs simplified hands) and how hand poses are compressed for the network, as long as giant hands read clearly to tiny players and cast usable shadows.
 - Network send rates and smoothing method.
 - Tiny-mode movement speed, vignette strength, snap-turn angle (within comfort guidance above).
