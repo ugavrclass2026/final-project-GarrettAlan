@@ -123,6 +123,20 @@ namespace FinalProject.Board
             }
         }
 
+        /// <summary>
+        /// Turns this headset's ability to grab the roof on or off (Task 7: off while tiny, so a tiny
+        /// player can't lift a roof from inside the street). Switches the roof's hand-grab, grip and ray
+        /// interactable objects; drops the roof first if it is being held here. Other headsets are unaffected.
+        /// </summary>
+        public void SetLocallyGrabbable(bool grabbable)
+        {
+            if (!grabbable)
+                ForceRelease();
+            foreach (var interactable in m_Interactables)
+                if (interactable is Component component && component.gameObject != gameObject)
+                    component.gameObject.SetActive(grabbable);
+        }
+
         /// <summary>Puts the roof back on its building immediately.</summary>
         public void SnapToRest()
         {

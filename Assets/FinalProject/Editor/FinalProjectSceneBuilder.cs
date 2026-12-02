@@ -164,6 +164,29 @@ namespace FinalProject.Editor
             helpSO.FindProperty("m_BackgroundMaterial").objectReferenceValue = debugMaterial;
             helpSO.ApplyModifiedPropertiesWithoutUndo();
 
+            // Tiny mode (Task 7): shrinking into the board and growing out, plus the fade that hides the jump.
+            // On its own object rather than on the rig, because the builder never changes the rig prefab.
+            var tinyModeObject = new GameObject("Tiny Mode");
+            var fader = tinyModeObject.AddComponent<FinalProject.Players.ScreenFader>();
+            var faderSO = new SerializedObject(fader);
+            faderSO.FindProperty("m_Camera").objectReferenceValue = camera;
+            faderSO.FindProperty("m_Material").objectReferenceValue = EnsureScreenFadeMaterial();
+            faderSO.ApplyModifiedPropertiesWithoutUndo();
+            var modeController = tinyModeObject.AddComponent<FinalProject.Players.LocalModeController>();
+            var modeSO = new SerializedObject(modeController);
+            modeSO.FindProperty("m_Anchor").objectReferenceValue = anchor;
+            modeSO.FindProperty("m_Rig").objectReferenceValue = rig.transform;
+            modeSO.FindProperty("m_Camera").objectReferenceValue = camera;
+            modeSO.FindProperty("m_CameraManager").objectReferenceValue = cameraManager;
+            modeSO.FindProperty("m_RigModes").objectReferenceValue = rig.GetComponentInChildren<FinalProject.Players.RigInteractionModes>(true);
+            modeSO.FindProperty("m_Fader").objectReferenceValue = fader;
+            var disableWhileTiny = modeSO.FindProperty("m_DisableWhileTiny");
+            disableWhileTiny.arraySize = 3;
+            disableWhileTiny.GetArrayElementAtIndex(0).objectReferenceValue = aligner;
+            disableWhileTiny.GetArrayElementAtIndex(1).objectReferenceValue = manualAligner;
+            disableWhileTiny.GetArrayElementAtIndex(2).objectReferenceValue = helpPanel;
+            modeSO.ApplyModifiedPropertiesWithoutUndo();
+
             // Networking: VelNetManager connects and logs in by itself; NetworkBootstrap joins the room
             // and spawns this player's avatar. A root object, since VelNet network objects can't nest.
             var velNetObject = new GameObject("VelNet");
@@ -309,6 +332,26 @@ namespace FinalProject.Editor
             AssetDatabase.SaveAssets();
             Debug.Log($"[FinalProjectSceneBuilder] Created {SettingsAssetPath} with default values.");
             return settings;
+        }
+
+        const string k_ScreenFadeMaterialPath = "Assets/FinalProject/Materials/ScreenFade.mat";
+        const string k_ScreenFadeShaderName = "FinalProject/Screen Fade";
+
+        /// <summary>The material for ScreenFader. Saved as an asset so the shader is always in the build.</summary>
+        static Material EnsureScreenFadeMaterial()
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>(k_ScreenFadeMaterialPath);
+            if (material != null)
+                return material;
+            var shader = Shader.Find(k_ScreenFadeShaderName);
+            if (shader == null)
+            {
+                Debug.LogError($"[FinalProjectSceneBuilder] Shader '{k_ScreenFadeShaderName}' not found; shrinking and growing won't fade.");
+                return null;
+            }
+            material = new Material(shader) { name = "ScreenFade" };
+            AssetDatabase.CreateAsset(material, k_ScreenFadeMaterialPath);
+            return material;
         }
 
         static Material EnsureDebugMaterial()

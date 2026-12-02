@@ -94,8 +94,9 @@ namespace FinalProject.Players
 
             return new AvatarState
             {
-                // Task 7 replaces this with the LocalModeController's mode.
-                Mode = pretendTiny ? PlayerMode.Tiny : PlayerMode.Giant,
+                // The real mode comes from tiny mode (Task 7); the debug toggle still overrides it.
+                Mode = pretendTiny ? PlayerMode.Tiny
+                    : LocalModeController.Instance != null ? LocalModeController.Instance.Mode : PlayerMode.Giant,
                 IsAligned = anchor != null && anchor.IsAligned,
                 Head = ToAnchor(head),
                 LeftHand = leftTracked ? ToAnchor(left) : Pose.identity,
