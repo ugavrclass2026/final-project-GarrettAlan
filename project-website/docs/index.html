@@ -3,9 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- EDIT: project name and one-line description -->
-<title>Team GarrettAlan · Multiuser XR</title>
-<meta name="description" content="Garrett and Alan are building a multiuser VR/MR experience for Meta Quest 3.">
+<title>Table Top · Team GarrettAlan</title>
+<meta name="description" content="A tiny city on a real table. Players around the table see it in mixed reality on Meta Quest 3, and anyone can shrink into it and explore the streets in full VR.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:ital,wght@0,400;0,500;0,700;0,900;1,400&display=swap" rel="stylesheet">
@@ -15,8 +14,10 @@
     --ink: #1D2330;       /* deep slate */
     --soft: #5B6170;      /* secondary text */
     --rule: #C8CCC3;      /* lines, empty frames */
-    --you: #2F4FD1;       /* user A, cobalt */
-    --them: #B8235A;      /* user B, raspberry */
+    --you: #2F4FD1;       /* giant A, cobalt */
+    --them: #B8235A;      /* giant B, raspberry */
+    --tiny: #E09A00;      /* tiny player, amber */
+    --roof: #C9442E;      /* liftable roofs, red */
     --measure: 64ch;
     font-size: 18px;
   }
@@ -53,7 +54,7 @@
     letter-spacing: -0.035em;
     margin: 0 0 1.4rem;
   }
-  .hero .lede { font-size: 1.3rem; line-height: 1.45; max-width: 30ch; margin: 0 0 1.8rem; }
+  .hero .lede { font-size: 1.3rem; line-height: 1.45; max-width: 32ch; margin: 0 0 1.8rem; }
   .hero .actions { display: flex; gap: 1rem; flex-wrap: wrap; }
   .btn { display: inline-block; padding: 0.7rem 1.2rem; border-radius: 999px; font-weight: 700; text-decoration: none; border: 2px solid var(--ink); color: var(--ink); }
   .btn.primary { background: var(--ink); color: var(--paper); }
@@ -61,25 +62,56 @@
 
   .room { width: 100%; height: auto; }
   .room figcaption { text-align: center; color: var(--soft); font-size: 0.85rem; margin-top: 0.6rem; }
-  .orbit-a { transform-origin: 200px 200px; animation: spin 18s linear infinite; }
-  .orbit-b { transform-origin: 200px 200px; animation: spin 26s linear infinite reverse; }
-  .shared { transform-origin: 200px 200px; animation: breathe 3.2s ease-in-out infinite; }
+  .orbit-a { transform-origin: 200px 200px; animation: spin 30s linear infinite; }
+  .orbit-b { transform-origin: 200px 200px; animation: spin 42s linear infinite reverse; }
+  .walker { animation: walk 9s linear infinite; }
+  .roof-lift { transform-origin: 121px 121px; animation: lift 6s ease-in-out infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  @keyframes breathe { 50% { transform: scale(1.18); } }
+  /* The tiny player loops round the streets around the central plaza. */
+  @keyframes walk {
+    0%   { transform: translate(166.5px, 166.5px); }
+    25%  { transform: translate(233.5px, 166.5px); }
+    50%  { transform: translate(233.5px, 233.5px); }
+    75%  { transform: translate(166.5px, 233.5px); }
+    100% { transform: translate(166.5px, 166.5px); }
+  }
+  /* A giant lifts one roof, peeks, and lets it glide back. */
+  @keyframes lift {
+    0%, 55%, 100% { transform: translate(0, 0) scale(1); }
+    65%, 85% { transform: translate(-14px, -14px) scale(1.25); }
+  }
   @media (prefers-reduced-motion: reduce) {
-    .orbit-a, .orbit-b, .shared { animation: none; }
+    .orbit-a, .orbit-b, .roof-lift { animation: none; }
+    .walker { animation: none; transform: translate(166.5px, 166.5px); }
     html { scroll-behavior: auto; }
   }
 
   /* Sections */
   section { padding-block: 4.5rem; border-top: 2px solid var(--ink); }
   h2 { font-size: clamp(2rem, 4vw, 2.9rem); font-weight: 900; letter-spacing: -0.025em; line-height: 1; margin: 0 0 2.2rem; }
+  h3 { font-size: 1.25rem; letter-spacing: -0.01em; margin: 0 0 0.5rem; }
   p { max-width: var(--measure); margin: 0 0 1em; }
 
   /* About: question / answer rows */
   .qa { display: grid; grid-template-columns: 14rem 1fr; gap: 1.6rem 2.5rem; margin: 0; }
   .qa dt { font-weight: 700; font-size: 1.15rem; }
   .qa dd { margin: 0; max-width: var(--measure); }
+
+  /* Two scales */
+  .scales { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; }
+  .scale { border-top: 6px solid var(--you); padding-top: 1.2rem; }
+  .scale.tiny { border-color: var(--tiny); }
+  .scale .tag { display: inline-block; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--soft); margin-bottom: 0.4rem; }
+  .scale ul { margin: 0; padding-left: 1.2rem; max-width: var(--measure); }
+  .scale li { margin-bottom: 0.4rem; }
+
+  /* How it works */
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5rem; }
+  .card .num { font-weight: 900; font-size: 2.4rem; line-height: 1; color: var(--rule); display: block; margin-bottom: 0.6rem; }
+  .card p { font-size: 0.95rem; }
+
+  .note { border-left: 4px solid var(--tiny); padding: 0.2rem 0 0.2rem 1.2rem; margin-top: 2.5rem; }
+  .note p { margin: 0; }
 
   /* Photos: one large, two small */
   .gallery { display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: auto auto; gap: 1rem; }
@@ -115,7 +147,7 @@
   .member p { font-size: 0.95rem; }
 
   /* Timeline: real sequence */
-  .timeline { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5rem; counter-reset: none; }
+  .timeline { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.5rem; }
   .timeline li { border-top: 6px solid var(--rule); padding-top: 1rem; }
   .timeline li.done { border-color: var(--you); }
   .timeline time { display: block; font-weight: 700; font-size: 1.1rem; }
@@ -129,6 +161,7 @@
     .room { max-width: 26rem; margin-inline: auto; }
     .qa { grid-template-columns: 1fr; gap: 0.3rem; }
     .qa dd { margin-bottom: 1.2rem; }
+    .scales, .cards { grid-template-columns: 1fr; }
     .gallery { grid-template-columns: 1fr; }
     .gallery figure:first-child { grid-row: auto; }
     .gallery figure:first-child .frame { min-height: 0; height: auto; aspect-ratio: 4 / 3; }
@@ -139,13 +172,12 @@
 <body>
 
 <header class="wrap top">
-  <!-- EDIT: team name -->
-  <a class="team-name" href="#">Team GarrettAlan</a>
+  <a class="team-name" href="#">Table Top · Team GarrettAlan</a>
   <nav aria-label="Sections">
     <a href="#about">About</a>
+    <a href="#how">How it works</a>
     <a href="#photos">Photos</a>
     <a href="#team">Team</a>
-    <!-- EDIT: your repository URL -->
     <a href="https://github.com/ugavrclass2026/final-project-GarrettAlan">Code</a>
   </nav>
 </header>
@@ -153,11 +185,11 @@
 <main>
   <div class="wrap hero">
     <div>
-      <!-- EDIT: project name and the one-sentence purpose -->
-      <h1>Something for two headsets</h1>
-      <p class="lede">We're building a multiuser experience for Meta Quest 3, where what one person does changes what the other sees. The concept is coming soon.</p>
+      <h1>A tiny city on a real table</h1>
+      <p class="lede">Gather around a table with friends and see a miniature city sitting on it in mixed reality. Then shrink into it and walk its streets while your friends tower overhead.</p>
       <div class="actions">
-        <a class="btn primary" href="#team">Meet the team</a>
+        <a class="btn primary" href="#about">See the idea</a>
+        <a class="btn" href="#how">How it works</a>
         <!-- Add when the APK is in Releases:
         <a class="btn" href="https://github.com/ugavrclass2026/final-project-GarrettAlan/releases">Download for Quest</a> -->
       </div>
@@ -165,53 +197,147 @@
 
     <figure class="room" style="margin:0">
       <svg viewBox="0 0 400 400" role="img" aria-labelledby="room-title">
-        <title id="room-title">Top-down view of a shared room: two people in headsets moving around one shared object</title>
+        <title id="room-title">Top-down view: two players in headsets walk around a real table with a miniature city on it, one lifts a red roof, and a tiny player walks the city's streets</title>
         <defs>
           <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse">
             <path d="M25 0H0V25" fill="none" stroke="#C8CCC3" stroke-width="1"/>
           </pattern>
         </defs>
-        <!-- room floor plan -->
+        <!-- room floor -->
         <rect x="20" y="20" width="360" height="360" rx="4" fill="url(#grid)" stroke="#1D2330" stroke-width="3"/>
-        <!-- doorway -->
-        <line x1="150" y1="380" x2="220" y2="380" stroke="#EDEFEA" stroke-width="5"/>
-        <path d="M150 380 A70 70 0 0 1 220 310" fill="none" stroke="#C8CCC3" stroke-width="1.5" stroke-dasharray="4 4"/>
-        <!-- play area -->
-        <circle cx="200" cy="200" r="140" fill="none" stroke="#1D2330" stroke-width="1.5" stroke-dasharray="2 6"/>
-        <!-- shared object -->
-        <g class="shared">
-          <rect x="186" y="186" width="28" height="28" transform="rotate(45 200 200)" fill="#1D2330"/>
+        <!-- the real table -->
+        <rect x="72" y="72" width="256" height="256" rx="14" fill="#DADDD5" stroke="#1D2330" stroke-width="3"/>
+        <!-- the board: streets -->
+        <rect x="100" y="100" width="200" height="200" rx="3" fill="#8D929C" stroke="#1D2330" stroke-width="2"/>
+        <!-- blocks (3 x 3) -->
+        <g fill="#EDEFEA">
+          <rect x="106" y="106" width="52" height="52" rx="2"/>
+          <rect x="174" y="106" width="52" height="52" rx="2"/>
+          <rect x="242" y="106" width="52" height="52" rx="2"/>
+          <rect x="106" y="174" width="52" height="52" rx="2"/>
+          <rect x="174" y="174" width="52" height="52" rx="2"/>
+          <rect x="242" y="174" width="52" height="52" rx="2"/>
+          <rect x="106" y="242" width="52" height="52" rx="2"/>
+          <rect x="174" y="242" width="52" height="52" rx="2"/>
+          <rect x="242" y="242" width="52" height="52" rx="2"/>
         </g>
-        <!-- person A: view cone points at the centre -->
+        <!-- tunnel blocks (north / south) and arcade blocks (east / west) -->
+        <g fill="#C8CCC3">
+          <rect x="178" y="110" width="44" height="44" rx="2"/>
+          <rect x="178" y="246" width="44" height="44" rx="2"/>
+          <rect x="110" y="178" width="44" height="44" rx="2"/>
+          <rect x="246" y="178" width="44" height="44" rx="2"/>
+        </g>
+        <g stroke="#8D929C" stroke-width="6">
+          <line x1="178" y1="132" x2="222" y2="132"/>
+          <line x1="178" y1="268" x2="222" y2="268"/>
+        </g>
+        <!-- fountain plaza -->
+        <circle cx="200" cy="200" r="12" fill="#2F4FD1" opacity=".35"/>
+        <circle cx="200" cy="200" r="4" fill="#2F4FD1"/>
+        <!-- houses with red liftable roofs: two per corner block -->
+        <g fill="#C9442E">
+          <rect x="138" y="110" width="17" height="22" rx="1.5"/>
+          <rect x="245" y="110" width="22" height="17" rx="1.5"/>
+          <rect x="268" y="132" width="22" height="22" rx="1.5"/>
+          <rect x="110" y="268" width="22" height="22" rx="1.5"/>
+          <rect x="133" y="246" width="22" height="17" rx="1.5"/>
+          <rect x="246" y="268" width="17" height="22" rx="1.5"/>
+          <rect x="268" y="246" width="22" height="22" rx="1.5"/>
+        </g>
+        <!-- the roof a giant is lifting right now -->
+        <g class="roof-lift">
+          <rect x="110" y="110" width="22" height="22" rx="1.5" fill="#C9442E" stroke="#1D2330" stroke-width="1"/>
+        </g>
+        <!-- tiny player walking the streets -->
+        <g class="walker">
+          <circle r="7" fill="none" stroke="#E09A00" stroke-width="1.5" opacity=".6"/>
+          <circle r="3.5" fill="#E09A00"/>
+        </g>
+        <!-- giant A, looking at the board -->
         <g class="orbit-a">
-          <path d="M200 92 L176 160 L224 160 Z" fill="#2F4FD1" opacity=".18"/>
-          <circle cx="200" cy="80" r="15" fill="#2F4FD1"/>
-          <rect x="190" y="84" width="20" height="7" rx="3" fill="#EDEFEA"/>
+          <path d="M200 62 L172 112 L228 112 Z" fill="#2F4FD1" opacity=".16"/>
+          <circle cx="200" cy="44" r="15" fill="#2F4FD1"/>
+          <rect x="190" y="48" width="20" height="7" rx="3" fill="#EDEFEA"/>
         </g>
-        <!-- person B -->
+        <!-- giant B -->
         <g class="orbit-b">
-          <path d="M200 318 L178 262 L222 262 Z" fill="#B8235A" opacity=".18"/>
-          <circle cx="200" cy="330" r="15" fill="#B8235A"/>
-          <rect x="190" y="319" width="20" height="7" rx="3" fill="#EDEFEA"/>
+          <path d="M200 338 L172 288 L228 288 Z" fill="#B8235A" opacity=".16"/>
+          <circle cx="200" cy="356" r="15" fill="#B8235A"/>
+          <rect x="190" y="345" width="20" height="7" rx="3" fill="#EDEFEA"/>
         </g>
       </svg>
-      <figcaption>Two headsets, one room, one shared thing.</figcaption>
+      <figcaption>Two giants around the table. One lifts a roof; a tiny player walks the streets below.</figcaption>
     </figure>
   </div>
 
   <section id="about">
     <div class="wrap">
-      <h2>About the project</h2>
-      <p>We're a two-person team in the Fall 2026 VR course. Our final project is a multiuser application for Meta Quest 3: several people, on separate headsets, at the same time, each affecting what the others see.</p>
-      <p>We're choosing our concept this week. This page will grow as we build it: who the project is for, why they'd want it, and how it works.</p>
-      <!-- Later, swap the two paragraphs above for these rows:
+      <h2>The idea</h2>
       <dl class="qa">
-        <dt>Who it's for</dt><dd>...</dd>
-        <dt>Why they'd want it</dt><dd>...</dd>
-        <dt>What happens</dt><dd>...</dd>
-        <dt>VR, MR or both</dt><dd>...</dd>
-        <dt>What's new about it</dt><dd>...</dd>
-      </dl> -->
+        <dt>Who it's for</dt>
+        <dd>A group of friends in one room, gathered around a table, the way you'd sit down for a board game. Everyone wears a Meta Quest 3.</dd>
+        <dt>What happens</dt>
+        <dd>A miniature city about 60 cm across sits on the real table. Everyone sees it through mixed reality, locked to the table like a real object. Anyone can shrink into it and explore the streets in full VR, then grow back out whenever they like.</dd>
+        <dt>Why it's fun</dt>
+        <dd>Two scales of the same place at once. Giants lean over the table, lift roofs to peek inside houses and spot tiny players darting between buildings. Tiny players look up and see enormous faces and hands overhead.</dd>
+        <dt>VR, MR or both</dt>
+        <dd>Both. Giants stay in mixed reality and use their bare hands or controllers. Tiny players are fully in VR, walking the city at human size with a controller.</dd>
+        <dt>What's new about it</dt>
+        <dd>Everyone shares one physical table and one virtual city, and moves freely between the two scales. Two people can be in the same place at very different sizes, and still see each other at the right size and place.</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section id="scales">
+    <div class="wrap">
+      <h2>Two ways to play</h2>
+      <div class="scales">
+        <div class="scale">
+          <span class="tag">Mixed reality</span>
+          <h3>Giants at the table</h3>
+          <ul>
+            <li>See the city on the real table through color passthrough.</li>
+            <li>Reach in and pick up pieces with bare hands or controllers. Every red roof lifts off, and glides back when you let go.</li>
+            <li>See tiny players as small, brightly colored figures moving through the streets.</li>
+          </ul>
+        </div>
+        <div class="scale tiny">
+          <span class="tag">Virtual reality</span>
+          <h3>Tiny players in the streets</h3>
+          <ul>
+            <li>Shrink into the city about 45 times smaller and walk it at human size: streets, tunnels, arcades and a fountain plaza.</li>
+            <li>Move with the joystick, with snap turning and a comfort vignette.</li>
+            <li>See giants as huge heads and hands above the rooftops, at their true size relative to you.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="note">
+        <p><strong>Where it's heading:</strong> for the demo we're building a short game on top of this, with hide and seek as the leading idea. Tiny players hide under roofs and in tunnels while the giants search the city from above.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap">
+      <h2>How it works</h2>
+      <div class="cards">
+        <div class="card">
+          <span class="num">01</span>
+          <h3>Anchored to a real table</h3>
+          <p>Two printed markers (AprilTags) sit on opposite corners of the table. Each headset finds them with its camera and places the city exactly between them, so everyone sees it in the same physical spot. If the camera can't find them, you can align by hand: touch each marker with your controller and pull the trigger.</p>
+        </div>
+        <div class="card">
+          <span class="num">02</span>
+          <h3>Everyone in sync</h3>
+          <p>Every headset connects to a shared session (VelNet). Positions are sent relative to the city, not the room, so any aligned headset rebuilds the same scene. When you grab a roof it becomes yours, and everyone else sees it move smoothly in your hand.</p>
+        </div>
+        <div class="card">
+          <span class="num">03</span>
+          <h3>Two scales, one world</h3>
+          <p>There's only one city. When you shrink, your own headset scales its copy of the city up around you, so a street lands under your feet. Because everything is shared relative to the city, the giants see you as a figure a few centimeters tall, walking the streets on their table.</p>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -221,16 +347,16 @@
       <!-- Put photos in docs/images/ as photo-1.jpg, photo-2.jpg, photo-3.jpg. Missing ones show an empty frame. Update captions to match. -->
       <div class="gallery">
         <figure class="shot">
-          <div class="frame">Photo coming soon<img src="images/photo-1.jpg" alt="Garrett and Alan with the lab headsets" onerror="this.remove()"></div>
-          <figcaption>Garrett and Alan with the lab headsets.</figcaption>
+          <div class="frame">Photo coming soon<img src="images/photo-1.jpg" alt="The miniature city sitting on the table, seen through the headset" onerror="this.remove()"></div>
+          <figcaption>The city on the table, seen through the headset.</figcaption>
         </figure>
         <figure class="shot">
-          <div class="frame">Photo coming soon<img src="images/photo-2.jpg" alt="Our first two-headset test" onerror="this.remove()"></div>
-          <figcaption>Our first two-headset test.</figcaption>
+          <div class="frame">Photo coming soon<img src="images/photo-2.jpg" alt="A player lifting a red roof off a house" onerror="this.remove()"></div>
+          <figcaption>Lifting a roof to look inside.</figcaption>
         </figure>
         <figure class="shot">
-          <div class="frame">Photo coming soon<img src="images/photo-3.jpg" alt="Early sketches of the concept" onerror="this.remove()"></div>
-          <figcaption>Early sketches of the concept.</figcaption>
+          <div class="frame">Photo coming soon<img src="images/photo-3.jpg" alt="The two printed AprilTag markers on the table" onerror="this.remove()"></div>
+          <figcaption>The two markers that anchor the city to the table.</figcaption>
         </figure>
       </div>
     </div>
@@ -239,9 +365,9 @@
   <section id="video" class="video">
     <div class="wrap">
       <h2>Video</h2>
-      <!-- EDIT on 1 Dec: replace the text below with your YouTube embed, e.g.
-           <iframe src="https://www.youtube.com/embed/VIDEO_ID" title="Project Name video" allowfullscreen></iframe> -->
-      <div class="frame">Our video arrives on 1 December.</div>
+      <!-- Replace the text below with the YouTube embed, e.g.
+           <iframe src="https://www.youtube.com/embed/VIDEO_ID" title="Table Top video" allowfullscreen></iframe> -->
+      <div class="frame">Our video is on its way.</div>
     </div>
   </section>
 
@@ -249,20 +375,19 @@
     <div class="wrap">
       <h2>The team</h2>
       <div class="team">
-        <!-- EDIT: one block per member. Headshots go in docs/images/. -->
+        <!-- Headshots go in docs/images/ as member-1.jpg and member-2.jpg. -->
         <article class="member">
           <div class="frame"><img src="images/member-1.jpg" alt="Portrait of Garrett" onerror="this.remove()"></div>
           <h3>Garrett</h3>
-          <p class="role">What they work on in the project</p>
-          <p>Two or three sentences: program and year, what they bring (Unity, networking, 3D art, design), and one thing they're curious about in XR.</p>
+          <p class="role">Networking, alignment and interaction</p>
+          <p>Built the shared session and the players' avatars, the camera-based AprilTag alignment, and the hand and controller interaction with Meta's Interaction SDK.</p>
         </article>
         <article class="member">
           <div class="frame"><img src="images/member-2.jpg" alt="Portrait of Alan" onerror="this.remove()"></div>
           <h3>Alan</h3>
-          <p class="role">What they work on in the project</p>
-          <p>Two or three sentences: program and year, what they bring, and one thing they're curious about in XR.</p>
+          <p class="role">The city, roofs and tiny mode</p>
+          <p>Built the miniature city with its liftable roofs, the networked roofs everyone can grab, and the manual alignment fallback, and is working on shrinking into the city.</p>
         </article>
-        <!-- Third member? Copy an <article class="member"> block here. -->
       </div>
     </div>
   </section>
@@ -272,8 +397,9 @@
       <h2>Progress</h2>
       <!-- Add class="done" to an <li> when that milestone is met. -->
       <ol class="timeline">
-        <li class="done"><time datetime="2026-11-10">10 Nov</time><span>Team formed, site live</span></li>
-        <li><time datetime="2026-12-01">1 Dec</time><span>Video out, features locked</span></li>
+        <li class="done"><time datetime="2026-11-13">13 Nov</time><span>Concept chosen: a tiny city on a real table</span></li>
+        <li class="done"><time datetime="2026-11-19">19 Nov</time><span>City board, table alignment and shared avatars working</span></li>
+        <li class="done"><time datetime="2026-12-01">1 Dec</time><span>Features locked; hand interaction moved to Meta's SDK</span></li>
         <li><time datetime="2026-12-08">8 Dec</time><span>Public demo, 12–3 pm</span></li>
         <li><time datetime="2026-12-10">10 Dec</time><span>Final code and release</span></li>
       </ol>
@@ -282,8 +408,7 @@
 </main>
 
 <footer class="wrap">
-  <!-- EDIT: course and university -->
-  <span>Final project for our XR course, Fall 2026.</span>
+  <span>Final project for CSCI 4830 Virtual Reality, University of Georgia, Fall 2026.</span>
   <a href="https://github.com/ugavrclass2026/final-project-GarrettAlan">Source on GitHub</a>
 </footer>
 
