@@ -11,6 +11,7 @@
         "Unity.TextMeshPro",
         "AprilTag.Runtime",
         "Oculus.Interaction",
+        "Oculus.VR",
         "VelNet"
     ],
     "includePlatforms": [],

@@ -76,6 +76,7 @@ namespace FinalProject.Anchoring
         public SharedWorldAnchor Anchor => m_Anchor;
         public int TagIdA => m_TagIdA;
         public int TagIdB => m_TagIdB;
+        public float YawOffsetDegrees => m_YawOffsetDegrees;
         public int SamplesPerTag => m_SamplesPerTag;
         public IReadOnlyList<TagObservationSource> Sources => m_Sources;
 
