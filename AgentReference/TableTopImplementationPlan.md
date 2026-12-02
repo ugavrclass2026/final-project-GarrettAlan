@@ -290,7 +290,7 @@ Task 5 has two parts. **Part A** (the local, single-player board) was built by A
 
 ### Task 6: Tiny-view math and the anchor override (design §4)
 
-**Status:** in progress — Alan, 2026-12-02 (code and tests written; tests not yet run)
+**Status:** done — Alan, 2026-12-02
 
 **Files:**
 - Create: `Scripts/Players/TinyViewMath.cs`, `Tests/EditMode/TinyViewMathTests.cs`
@@ -311,9 +311,9 @@ Task 5 has two parts. **Part A** (the local, single-player board) was built by A
   - `ScaleOne_BoardOrigin_UnderHead` — scale 1, boardPoint zero → position `(head.x, floorY, head.z)`.
 - [x] **Step 2: Run tests, expect FAIL.** *(Skipped: the tests and `TinyViewMath` were written together, 2026-12-02.)*
 - [x] **Step 3: Implement `TinyViewMath.TinyAnchorPose`.**
-- [ ] **Step 4: Run tests, expect PASS.**
+- [x] **Step 4: Run tests, expect PASS.**
 - [x] **Step 5: Add the override API to `SharedWorldAnchor`** (plus an extra test, `ConversionsIncludeScale_WhileOverridden`: with the override at S = 45, a head 1.6 m above the floor converts to 1.6/45 ≈ 3.6 cm above the chosen board point in anchor space, which is what other headsets receive and draw) and a test `ClearOverride_RestoresAlignedPoseAndScale` in `TinyViewMathTests.cs` (EditMode, no AR running, so pinning just logs and is skipped): on a new GameObject with `SharedWorldAnchor`, `SetAlignedPose(p1)`; `SetLocalViewOverride(p2, 45)` → assert transform at `p2`, `localScale == 45·one`, `HasLocalViewOverride`; `ClearLocalViewOverride()` → assert transform at `p1`, `localScale == one`, `AlignedWorldPose == p1`.
-- [ ] **Step 6: Run tests, expect PASS. Commit** — `feat: tiny-view anchor math and local view override`
+- [x] **Step 6: Run tests, expect PASS. Commit** — `feat: tiny-view anchor math and local view override` *(EditMode, Unity on the Mac, 2026-12-02: 11/11 pass.)*
 
 ---
 
@@ -534,3 +534,4 @@ Newest last. One line per finished step or session: `- YYYY-MM-DD, <person>: <wh
 - 2026-12-02, Alan: claimed Task 5 Part B; Step B1: `BoardPieceSync` (roof pose relative to its house + held flag, polled authority, contested-grab tie-break by lower user id), roofs are VelNet scene objects 100–107 via `BoardBuilder.AddRoofNetworking`, `LiftableRoof.CancelReturn()` / `ForceRelease()` (Interaction SDK release), `TableTopSettings.RoofSendRateHz`. Two-client checks B2–B3 still to do (Task 5).
 - 2026-12-02, Alan: claimed Task 6; `TinyViewMath.TinyAnchorPose`, `SharedWorldAnchor` local view override (`SetLocalViewOverride`, `ClearLocalViewOverride`, `HasLocalViewOverride`, `AlignedWorldPose`; spatial anchor not followed while overridden), `TinyViewMathTests` (5 tests). Steps 1, 3, 5 done; running the tests (Steps 4, 6) still to do (Task 6).
 - 2026-12-02, Alan: fix: commit 285281c (Task 2) left out `AprilTagAnchorAligner.YawOffsetDegrees`, the `Oculus.VR` reference in `FinalProject.Runtime.asmdef`, and `ManualTwoPointAligner.cs.meta`, so `main` didn't compile; added them (the `.meta` keeps the GUID the scene already references, `b78db68e…`) (Task 2).
+- 2026-12-02, Alan: Task 6 tests pass (EditMode 11/11, including the 5 new `TinyViewMathTests`); Task 6 done (Task 6).

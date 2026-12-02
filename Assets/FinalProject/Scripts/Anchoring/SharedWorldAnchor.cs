@@ -42,6 +42,16 @@ namespace FinalProject.Anchoring
         /// <summary>Current world pose of the shared frame.</summary>
         public Pose WorldPose => new Pose(transform.position, transform.rotation);
 
+        /// <summary>
+        /// The anchor's real pose on the table: the last aligned (and spatial-anchor-tracked) pose.
+        /// Updated only while no local view override is active (Task 6), because in tiny mode the rig
+        /// moves around, and a spatial anchor under the XR Origin would move with it.
+        /// </summary>
+        public Pose AlignedWorldPose { get; private set; } = Pose.identity;
+
+        /// <summary>True while this headset shows its own scaled-up copy of the board (tiny mode, Task 6/7).</summary>
+        public bool HasLocalViewOverride { get; private set; }
+
         /// <summary>Raised each time a new alignment is applied (first alignment and every re-align).</summary>
         public event Action<SharedWorldAnchor> Aligned;
 
@@ -70,8 +80,15 @@ namespace FinalProject.Anchoring
         void LateUpdate()
         {
             // Follow the spatial anchor so runtime tracking corrections are applied to the board.
+            // Not while tiny: the override owns the transform, and the rig (with the spatial anchor
+            // under it) may have moved, so following it would drag the board along.
+            if (HasLocalViewOverride)
+                return;
             if (m_PinnedAnchor != null && m_PinnedAnchor.trackingState == TrackingState.Tracking)
+            {
                 transform.SetPositionAndRotation(m_PinnedAnchor.transform.position, m_PinnedAnchor.transform.rotation);
+                AlignedWorldPose = new Pose(transform.position, transform.rotation);
+            }
         }
 
         /// <summary>Applies a freshly measured alignment.</summary>
@@ -80,7 +97,11 @@ namespace FinalProject.Anchoring
             m_AlignmentVersion++;
             ReleasePinnedAnchor();
 
-            transform.SetPositionAndRotation(worldPose.position, worldPose.rotation);
+            AlignedWorldPose = worldPose;
+            if (HasLocalViewOverride)
+                Debug.LogWarning("[SharedWorldAnchor] New alignment while the local view override is active; it takes effect when the override is cleared.", this);
+            else
+                transform.SetPositionAndRotation(worldPose.position, worldPose.rotation);
             IsAligned = true;
             Aligned?.Invoke(this);
 
@@ -97,6 +118,33 @@ namespace FinalProject.Anchoring
                 return;
             IsAligned = false;
             AlignmentCleared?.Invoke(this);
+        }
+
+        // ---- Local view override (tiny mode, design §4, Task 6) ----
+
+        /// <summary>
+        /// Shows this headset's copy of the board at <paramref name="worldPose"/>, scaled up uniformly by
+        /// <paramref name="scale"/> (see TinyViewMath.TinyAnchorPose). Only this headset changes: shared
+        /// poses still go through the conversions below, which include the scale, so other headsets see
+        /// this player at 1/scale size. While set, the spatial anchor is not followed.
+        /// </summary>
+        public void SetLocalViewOverride(Pose worldPose, float scale)
+        {
+            HasLocalViewOverride = true;
+            transform.SetPositionAndRotation(worldPose.position, worldPose.rotation);
+            transform.localScale = Vector3.one * scale;
+        }
+
+        /// <summary>
+        /// Puts the board back on the table: scale 1 at <see cref="AlignedWorldPose"/>. Following the
+        /// spatial anchor resumes from the next frame. Restore the XR Origin's own pose before calling
+        /// this (Task 7), so the spatial anchor is back where the table is.
+        /// </summary>
+        public void ClearLocalViewOverride()
+        {
+            HasLocalViewOverride = false;
+            transform.localScale = Vector3.one;
+            transform.SetPositionAndRotation(AlignedWorldPose.position, AlignedWorldPose.rotation);
         }
 
         // ---- Conversions for networking and content placement ----
