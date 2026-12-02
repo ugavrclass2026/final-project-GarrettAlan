@@ -319,6 +319,8 @@ Task 5 has two parts. **Part A** (the local, single-player board) was built by A
 
 ### Task 7: Local mode controller — shrink, grow, tiny locomotion (design §5.5, §5.6)
 
+**Status:** in progress — Alan, 2026-12-02 (Steps 1–3 written; building in pieces: ShrinkGate → fader + LocalModeController with debug keys → ShrinkFigure → StatusHud and avatar mode)
+
 **Files:**
 - Create: `Scripts/Players/ShrinkGate.cs`, `LocalModeController.cs`, `ShrinkFigure.cs`, `ScreenFader.cs`, `StatusHud.cs`
 - Test: `Tests/EditMode/ShrinkGateTests.cs`
@@ -334,12 +336,12 @@ Task 5 has two parts. **Part A** (the local, single-player board) was built by A
 - Produces: `ScreenFader : MonoBehaviour` on the camera: `IEnumerator FadeTo(float alpha, float seconds)`.
 - Produces: `StatusHud : MonoBehaviour` — world-space TMP at the board edge for giants (connection status, player count, alignment state) and a wrist-attached copy for tiny players ("Hold B to grow").
 
-- [ ] **Step 1: Write failing tests** in `ShrinkGateTests.cs`:
+- [x] **Step 1: Write failing tests** in `ShrinkGateTests.cs` (as built, plus `Transitioning_CountsAsAlreadyTiny` and `EveryBlock_HasAMessage`; `ShrinkGate.Message(ShrinkBlock)` holds the figure's refusal labels so they live in one place):
   - `AllGood_ReturnsNone` — `Evaluate(true, true, Giant, true, true) == None`.
   - `NotAligned_WinsOverEverything` — `Evaluate(false, false, Tiny, false, false) == NotAligned`.
   - `HandsOnly_Blocked` — `Evaluate(true, false, Giant, true, true) == NotHoldingControllers`.
   - `AlreadyTiny_Blocked`, `ExperienceVeto_Blocked` (experienceAllowsShrink false), `OffBoard_Blocked` (dropPoint false) — each returns its own value.
-- [ ] **Step 2: Run tests, expect FAIL. Step 3: implement `ShrinkGate`. Step 4: run, expect PASS.**
+- [ ] **Step 2: Run tests, expect FAIL. Step 3: implement `ShrinkGate`. Step 4: run, expect PASS.** *(2026-12-02, Alan: Step 3 written together with the tests, so Step 2 is skipped; Step 4 to run.)*
 - [ ] **Step 5: Implement `ScreenFader`, `LocalModeController`, `ShrinkFigure`, `StatusHud`**; make `TableTopAvatarSync` read `Mode` from `LocalModeController`.
 - [ ] **Step 6: Re-align guard.** In tiny mode the left-menu re-align and the manual-align hold do nothing (both aligners disabled). Verify in the Editor: while tiny, F5 and F6 log nothing and the anchor does not move.
 - [ ] **Step 7: Link check** (controllers; the XR Device Simulator was removed in Task 20). Drop the figure on a street: fade, the city surrounds you at human scale, buildings ~10 m tall, you walk with the stick, collide with walls, snap-turn. Hold G 1 s: fade back, board on the table in the same place as before. Drop the figure on a roof or off the board: figure returns to dock with "Drop me on a street". Set `ExperienceAllowsShrink = () => false` from a debug Inspector toggle: drop shows "Not right now".
@@ -535,3 +537,4 @@ Newest last. One line per finished step or session: `- YYYY-MM-DD, <person>: <wh
 - 2026-12-02, Alan: claimed Task 6; `TinyViewMath.TinyAnchorPose`, `SharedWorldAnchor` local view override (`SetLocalViewOverride`, `ClearLocalViewOverride`, `HasLocalViewOverride`, `AlignedWorldPose`; spatial anchor not followed while overridden), `TinyViewMathTests` (5 tests). Steps 1, 3, 5 done; running the tests (Steps 4, 6) still to do (Task 6).
 - 2026-12-02, Alan: fix: commit 285281c (Task 2) left out `AprilTagAnchorAligner.YawOffsetDegrees`, the `Oculus.VR` reference in `FinalProject.Runtime.asmdef`, and `ManualTwoPointAligner.cs.meta`, so `main` didn't compile; added them (the `.meta` keeps the GUID the scene already references, `b78db68e…`) (Task 2).
 - 2026-12-02, Alan: Task 6 tests pass (EditMode 11/11, including the 5 new `TinyViewMathTests`); Task 6 done (Task 6).
+- 2026-12-02, Alan: claimed Task 7; `ShrinkGate` + `ShrinkBlock` (with `Message` labels) and `ShrinkGateTests` (8 tests) written, not yet run (Task 7).
