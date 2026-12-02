@@ -24,7 +24,7 @@ namespace FinalProject.Players
     /// Grow: the reverse. The rig goes back to its saved pose before the board goes back on the table,
     /// because the spatial anchor that pins the board lives under the rig's tracking space.
     ///
-    /// Triggers: <see cref="TryShrink"/> (the ShrinkFigure calls it), hold right B to grow. Editor/debug:
+    /// Triggers: <see cref="TryShrink"/> (ShrinkFigure calls it when the player lets go of A while pointing at a street), hold right B to grow. Editor/debug:
     /// F7 shrinks at <see cref="m_DebugBoardPoint"/> (no controller check), hold G to grow.
     /// </summary>
     [DisallowMultipleComponent]
@@ -60,6 +60,10 @@ namespace FinalProject.Players
 
         /// <summary>Raised whenever <see cref="Mode"/> changes (Giant → Transitioning → Tiny and back).</summary>
         public event Action<PlayerMode> ModeChanged;
+
+        /// <summary>How far the grow button hold has got, 0 to 1 (StatusHud draws it). 0 when not held or not tiny.</summary>
+        public float GrowHoldProgress =>
+            Mode == PlayerMode.Tiny && !m_GrowFired ? Mathf.Clamp01(m_GrowHeld / Mathf.Max(0.01f, TableTopSettings.Instance.GrowHoldSeconds)) : 0f;
 
         /// <summary>Hook for the experience (design §5.7): return false to refuse shrinking right now.</summary>
         public Func<bool> ExperienceAllowsShrink = () => true;
@@ -156,7 +160,7 @@ namespace FinalProject.Players
             var walkable = LayerMask.NameToLayer(k_WalkableLayerName);
             if (walkable < 0)
                 return false;
-            // All layers except Ignore Raycast (2), where the shrink figure lives.
+            // All layers except Ignore Raycast (2), where the shrink figure and laser live.
             if (!Physics.Raycast(worldPoint + Vector3.up * 0.02f, Vector3.down, out var hit, 0.1f, ~(1 << 2), QueryTriggerInteraction.Ignore))
                 return false;
             hitPoint = hit.point;

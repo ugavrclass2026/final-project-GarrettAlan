@@ -1,6 +1,5 @@
 using System.Collections;
 using FinalProject.Anchoring;
-using Oculus.Interaction;
 using TMPro;
 using UnityEngine;
 using VelNet;
@@ -8,17 +7,20 @@ using VelNet;
 namespace FinalProject.Players
 {
     /// <summary>
-    /// The little figure of yourself that you drop on a street to shrink there (design §5.6, Task 7).
+    /// Point-and-shrink (design §5.6, Task 7).
     ///
-    /// Local only (not networked): every headset has its own figure, in its player's color, docked
-    /// just outside the board edge nearest the player. It can be grabbed with a controller's grip only
-    /// (a Meta Interaction SDK GrabInteractable, no hand grab), because tiny mode needs controllers. On
-    /// release: look straight down from the figure; if the first thing below is a street or sidewalk,
-    /// <see cref="LocalModeController.TryShrink"/> there; otherwise, or if shrinking is refused, the
-    /// figure goes back to its dock and says why for a couple of seconds.
+    /// A giant holds <b>A</b> on the right controller: a laser comes out of the controller and a little
+    /// figure of themselves (in their player color) stands where the laser hits. Letting go of A while
+    /// pointing at a street or sidewalk (physics layer BoardWalkable) shrinks them there through
+    /// <see cref="LocalModeController.TryShrink"/>. Anywhere else (a roof, off the board, nothing hit) the
+    /// figure glides back to its dock and says why for a couple of seconds.
     ///
-    /// Hidden until the board is aligned and while tiny (a tiny player would see a giant figure).
-    /// Built at runtime under the shared anchor, so it moves with the board.
+    /// When not aiming, the figure waits just outside the board edge nearest the player with a hint, so
+    /// players can find out how to shrink. Local only (not networked). Hidden until the board is aligned
+    /// and while tiny. Built at runtime under the shared anchor, so it moves with the board.
+    ///
+    /// History: the first version (2 Dec) had players grab the 4.5 cm figure with the grip and drop it;
+    /// on the headset that was too hard to grab, so it was replaced by pointing (2 Dec).
     /// </summary>
     public sealed class ShrinkFigure : MonoBehaviour
     {
@@ -28,6 +30,16 @@ namespace FinalProject.Players
         [SerializeField] Transform m_Head;
         [Tooltip("Lit material tinted per player (the avatar material; set by the scene builder).")]
         [SerializeField] Material m_Material;
+        [Tooltip("Unlit vertex-color material for the laser (the debug material; set by the scene builder).")]
+        [SerializeField] Material m_LineMaterial;
+
+        [Header("Pointer")]
+        [Tooltip("Where the laser starts and which way it points. Empty = OVRCameraRig.rightHandAnchor.")]
+        [SerializeField] Transform m_Pointer;
+        [Tooltip("Tilts the laser down (+) or up (-) from the pointer's forward, in degrees. Tune on the headset.")]
+        [SerializeField] float m_PointerPitch = 0f;
+        [SerializeField] float m_MaxDistance = 4f;
+        [SerializeField] float m_LineWidth = 0.003f;
 
         [Header("Layout (anchor space, meters on the table)")]
         [Tooltip("Half the board's width; the figure docks just outside this.")]
@@ -38,18 +50,27 @@ namespace FinalProject.Players
         [Header("Feedback")]
         [SerializeField] float m_MessageSeconds = 2.5f;
 
-        const string k_Hint = "Grab me with a controller,\ndrop me on a street to shrink";
+        const string k_Hint = "Hold <b>A</b> and point at a street,\nlet go to shrink";
         const string k_HandsHint = "Pick up your controllers to shrink";
+        static readonly Color k_GoodColor = new Color(0.55f, 1f, 0.6f);
+        static readonly Color k_BadColor = new Color(1f, 0.69f, 0f);
+        static readonly Color k_MissColor = new Color(1f, 1f, 1f, 0.5f);
 
         Transform m_Figure;
-        Grabbable m_Grabbable;
         Renderer[] m_Renderers;
-        Collider m_Collider;
         TextMeshPro m_Label;
+        LineRenderer m_Line;
+        Transform m_RigRoot;
         int m_ColorIndex = -1;
         string m_Message;
         float m_MessageUntil;
         bool m_Returning;
+        bool m_Aiming;
+
+        // The current aim, valid while m_Aiming.
+        bool m_AimHit;
+        bool m_AimOnStreet;
+        Vector3 m_AimPoint;
 
         void Awake()
         {
@@ -58,6 +79,7 @@ namespace FinalProject.Players
             if (m_ModeController == null)
                 m_ModeController = FindAnyObjectByType<LocalModeController>();
             BuildFigure();
+            BuildLine();
         }
 
         void Start()
@@ -66,27 +88,15 @@ namespace FinalProject.Players
                 m_Head = Camera.main.transform;
         }
 
-        void OnEnable()
-        {
-            if (m_Grabbable != null)
-                m_Grabbable.WhenPointerEventRaised += OnPointerEvent;
-        }
-
-        void OnDisable()
-        {
-            if (m_Grabbable != null)
-                m_Grabbable.WhenPointerEventRaised -= OnPointerEvent;
-        }
-
         void BuildFigure()
         {
             var root = new GameObject("Shrink Figure");
             m_Figure = root.transform;
             if (m_Anchor != null)
                 m_Figure.SetParent(m_Anchor.transform, false);
-            root.layer = 2; // Ignore Raycast: the drop check must see the board under the figure, not the figure
+            root.layer = 2; // Ignore Raycast: the laser and the street check must not hit the figure
 
-            // A capsule body and a head, about the size a tiny player looks to the giants.
+            // A capsule body and a head, about the size a tiny player looks to the giants. No colliders.
             var h = m_FigureHeight;
             var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
             body.name = "Body";
@@ -94,6 +104,7 @@ namespace FinalProject.Players
             body.transform.SetParent(m_Figure, false);
             body.transform.localPosition = new Vector3(0f, h * 0.35f, 0f);
             body.transform.localScale = new Vector3(h * 0.4f, h * 0.35f, h * 0.4f);
+            Destroy(body.GetComponent<Collider>());
             var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             head.name = "Head";
             head.layer = 2;
@@ -101,25 +112,10 @@ namespace FinalProject.Players
             head.transform.localPosition = new Vector3(0f, h * 0.85f, 0f);
             head.transform.localScale = Vector3.one * h * 0.32f;
             Destroy(head.GetComponent<Collider>());
-            m_Collider = body.GetComponent<Collider>();
             m_Renderers = m_Figure.GetComponentsInChildren<Renderer>();
             if (m_Material != null)
                 foreach (var r in m_Renderers)
                     r.sharedMaterial = m_Material;
-
-            var rigidbody = root.AddComponent<Rigidbody>();
-            rigidbody.isKinematic = true;
-            rigidbody.useGravity = false;
-
-            // Grabbable moves the figure while held; a GrabInteractable makes it grabbable by controller grip only.
-            m_Grabbable = root.AddComponent<Grabbable>();
-            m_Grabbable.InjectOptionalThrowWhenUnselected(false);
-            var interactableObject = new GameObject("ControllerGrab");
-            interactableObject.layer = 2;
-            interactableObject.transform.SetParent(m_Figure, false);
-            var grab = interactableObject.AddComponent<GrabInteractable>();
-            grab.InjectRigidbody(rigidbody);
-            grab.InjectOptionalPointableElement(m_Grabbable);
 
             var labelObject = new GameObject("Label");
             labelObject.transform.SetParent(transform, false); // world-space, not scaled with the board
@@ -133,29 +129,132 @@ namespace FinalProject.Players
             SnapToDock();
         }
 
-        void OnPointerEvent(PointerEvent evt)
+        void BuildLine()
         {
-            if (evt.Type != PointerEventType.Unselect && evt.Type != PointerEventType.Cancel)
-                return;
-            if (m_Grabbable.SelectingPointsCount > 0)
-                return; // still held by the other controller
-            OnDropped();
+            var lineObject = new GameObject("Shrink Laser");
+            lineObject.transform.SetParent(transform, false);
+            lineObject.layer = 2;
+            m_Line = lineObject.AddComponent<LineRenderer>();
+            m_Line.useWorldSpace = true;
+            m_Line.positionCount = 2;
+            m_Line.widthMultiplier = m_LineWidth;
+            m_Line.numCapVertices = 2;
+            m_Line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            m_Line.receiveShadows = false;
+            m_Line.sharedMaterial = m_LineMaterial != null ? m_LineMaterial : new Material(Shader.Find("Sprites/Default"));
+            m_Line.enabled = false;
         }
 
-        void OnDropped()
+        /// <summary>Finds the right controller (and the rig, whose own colliders the laser skips) once the rig exists.</summary>
+        void FindPointer()
+        {
+            if (m_Pointer != null && m_RigRoot != null)
+                return;
+            var rig = FindAnyObjectByType<OVRCameraRig>();
+            if (rig == null)
+                return;
+            m_RigRoot = rig.transform;
+            if (m_Pointer == null)
+                m_Pointer = rig.rightHandAnchor;
+        }
+
+        void LateUpdate()
+        {
+            var aligned = m_Anchor != null && m_Anchor.IsAligned;
+            var giant = m_ModeController == null || m_ModeController.Mode == PlayerMode.Giant;
+            var visible = aligned && giant;
+            SetVisible(visible);
+            if (!visible)
+            {
+                m_Aiming = false;
+                m_Line.enabled = false;
+                return;
+            }
+
+            FindPointer();
+            var aHeld = m_Pointer != null && OVRInput.Get(OVRInput.Button.One, OVRInput.Controller.RTouch);
+            if (aHeld)
+            {
+                m_Aiming = true;
+                m_Returning = false;
+                StopAllCoroutines();
+                UpdateAim();
+            }
+            else if (m_Aiming)
+            {
+                m_Aiming = false;
+                m_Line.enabled = false;
+                OnReleased();
+            }
+
+            if (!m_Aiming && !m_Returning)
+                SnapToDock(); // follow the nearest edge as the player walks around the table
+
+            UpdateColor();
+            UpdateLabel();
+        }
+
+        /// <summary>Casts the laser, moves the figure to where it hits and colors the laser by whether that's a street.</summary>
+        void UpdateAim()
+        {
+            var origin = m_Pointer.position;
+            var direction = m_Pointer.rotation * Quaternion.Euler(m_PointerPitch, 0f, 0f) * Vector3.forward;
+
+            m_AimHit = TryCast(origin, direction, out var hit);
+            var walkable = LayerMask.NameToLayer("BoardWalkable");
+            m_AimOnStreet = m_AimHit && walkable >= 0 && hit.collider.gameObject.layer == walkable;
+            m_AimPoint = m_AimHit ? hit.point : origin + direction * m_MaxDistance;
+
+            if (m_AimHit)
+            {
+                m_Figure.position = m_AimPoint;
+                m_Figure.localRotation = Quaternion.identity;
+            }
+            else
+            {
+                SnapToDock();
+            }
+
+            var color = m_AimOnStreet ? k_GoodColor : m_AimHit ? k_BadColor : k_MissColor;
+            m_Line.startColor = color;
+            m_Line.endColor = color;
+            m_Line.SetPosition(0, origin);
+            m_Line.SetPosition(1, m_AimPoint);
+            m_Line.enabled = true;
+        }
+
+        /// <summary>Nearest hit along the laser, skipping Ignore Raycast, triggers and the player's own rig (hands, controllers).</summary>
+        bool TryCast(Vector3 origin, Vector3 direction, out RaycastHit nearest)
+        {
+            nearest = default;
+            var hits = Physics.RaycastAll(origin, direction, m_MaxDistance, ~(1 << 2), QueryTriggerInteraction.Ignore);
+            var found = false;
+            foreach (var hit in hits)
+            {
+                if (m_RigRoot != null && hit.collider.transform.IsChildOf(m_RigRoot))
+                    continue;
+                if (!found || hit.distance < nearest.distance)
+                {
+                    nearest = hit;
+                    found = true;
+                }
+            }
+            return found;
+        }
+
+        void OnReleased()
         {
             if (m_ModeController == null || m_Anchor == null)
                 return;
+            if (!m_AimHit)
+            {
+                ShowMessage("Point at a street");
+                StartCoroutine(ReturnToDock());
+                return;
+            }
 
-            // What is straight below the figure's feet? Start a little above them, look down a few centimeters.
-            var feet = m_Figure.position;
-            Vector3 boardPoint;
-            if (Physics.Raycast(feet + Vector3.up * 0.02f, Vector3.down, out var hit, 0.15f, ~(1 << 2), QueryTriggerInteraction.Ignore))
-                boardPoint = m_Anchor.WorldToAnchor(hit.point);
-            else
-                boardPoint = m_Anchor.WorldToAnchor(feet); // nothing below: off the board, TryShrink refuses it
-
-            if (m_ModeController.TryShrink(boardPoint, out var reason))
+            // TryShrink checks the street again from just above the point, so a roof never counts.
+            if (m_ModeController.TryShrink(m_Anchor.WorldToAnchor(m_AimPoint), out var reason))
             {
                 SnapToDock(); // back in the dock for when the player grows out
                 return;
@@ -193,44 +292,25 @@ namespace FinalProject.Players
         {
             m_Returning = true;
             var from = m_Figure.localPosition;
-            var fromRotation = m_Figure.localRotation;
             for (var t = 0f; t < 1f; t += Time.deltaTime / 0.4f)
             {
-                if (m_Grabbable.SelectingPointsCount > 0)
-                    break; // grabbed again on the way back
-                var k = Mathf.SmoothStep(0f, 1f, t);
-                m_Figure.localPosition = Vector3.Lerp(from, DockPoint(), k);
-                m_Figure.localRotation = Quaternion.Slerp(fromRotation, Quaternion.identity, k);
+                m_Figure.localPosition = Vector3.Lerp(from, DockPoint(), Mathf.SmoothStep(0f, 1f, t));
                 yield return null;
             }
-            if (m_Grabbable.SelectingPointsCount == 0)
-                SnapToDock();
+            SnapToDock();
             m_Returning = false;
-        }
-
-        void LateUpdate()
-        {
-            var aligned = m_Anchor != null && m_Anchor.IsAligned;
-            var giant = m_ModeController == null || m_ModeController.Mode == PlayerMode.Giant;
-            var visible = aligned && giant;
-            SetVisible(visible);
-            if (!visible)
-                return;
-
-            var held = m_Grabbable.SelectingPointsCount > 0;
-            if (!held && !m_Returning)
-                SnapToDock(); // follow the nearest edge as the player walks around the table
-
-            UpdateColor();
-            UpdateLabel(held);
         }
 
         void SetVisible(bool visible)
         {
             if (m_Figure.gameObject.activeSelf != visible)
             {
-                if (!visible && m_Grabbable.SelectingPointsCount == 0)
+                if (!visible)
+                {
+                    StopAllCoroutines();
+                    m_Returning = false;
                     SnapToDock();
+                }
                 m_Figure.gameObject.SetActive(visible);
             }
             if (m_Label.gameObject.activeSelf != visible)
@@ -252,13 +332,15 @@ namespace FinalProject.Players
                 r.SetPropertyBlock(block);
         }
 
-        void UpdateLabel(bool held)
+        void UpdateLabel()
         {
             string text;
-            if (m_Message != null && Time.unscaledTime < m_MessageUntil)
+            if (m_Aiming)
+                text = m_AimOnStreet ? "<color=#8CFF99>Let go of <b>A</b> to shrink here</color>"
+                    : m_AimHit ? "<color=#FFB000>Not a street</color>"
+                    : "Point at a street";
+            else if (m_Message != null && Time.unscaledTime < m_MessageUntil)
                 text = $"<color=#FFB000>{m_Message}</color>";
-            else if (held)
-                text = "Drop me on a street";
             else
                 text = LocalModeController.HoldingControllers() ? k_Hint : k_HandsHint;
             m_Label.text = text;

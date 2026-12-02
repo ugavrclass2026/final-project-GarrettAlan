@@ -187,7 +187,7 @@ namespace FinalProject.Editor
             disableWhileTiny.GetArrayElementAtIndex(2).objectReferenceValue = helpPanel;
             modeSO.ApplyModifiedPropertiesWithoutUndo();
 
-            // The figure you drop on a street to shrink (Task 7). Built at runtime under the anchor.
+            // Point-and-shrink (Task 7): hold A, point at a street, let go. The figure marks the spot. Built at runtime under the anchor.
             var figure = tinyModeObject.AddComponent<FinalProject.Players.ShrinkFigure>();
             var figureSO = new SerializedObject(figure);
             figureSO.FindProperty("m_Anchor").objectReferenceValue = anchor;
@@ -195,7 +195,17 @@ namespace FinalProject.Editor
             figureSO.FindProperty("m_Head").objectReferenceValue = camera.transform;
             figureSO.FindProperty("m_Material").objectReferenceValue =
                 AssetDatabase.LoadAssetAtPath<Material>("Assets/FinalProject/Materials/Avatar/AvatarTinted.mat");
+            figureSO.FindProperty("m_LineMaterial").objectReferenceValue = debugMaterial;
             figureSO.ApplyModifiedPropertiesWithoutUndo();
+
+            // Status text (Task 7): connection status above the nearest board edge for giants, "Hold B to grow" for tiny players.
+            var hud = tinyModeObject.AddComponent<FinalProject.Players.StatusHud>();
+            var hudSO = new SerializedObject(hud);
+            hudSO.FindProperty("m_Anchor").objectReferenceValue = anchor;
+            hudSO.FindProperty("m_ModeController").objectReferenceValue = modeController;
+            hudSO.FindProperty("m_Head").objectReferenceValue = camera.transform;
+            hudSO.FindProperty("m_LeftHand").objectReferenceValue = FindNamedChild(rig, "LeftHandAnchor");
+            hudSO.ApplyModifiedPropertiesWithoutUndo();
 
             // Networking: VelNetManager connects and logs in by itself; NetworkBootstrap joins the room
             // and spawns this player's avatar. A root object, since VelNet network objects can't nest.
@@ -279,6 +289,14 @@ namespace FinalProject.Editor
         /// controller while one is held. Manual alignment (Task 2) measures from it. If it isn't in the
         /// prefab, ManualTwoPointAligner finds it at runtime through OVRCameraRig.rightHandAnchor.
         /// </summary>
+        static Transform FindNamedChild(GameObject root, string name)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                if (t.name == name)
+                    return t;
+            return null;
+        }
+
         static Transform FindRightHandAnchor(GameObject rig)
         {
             foreach (var t in rig.GetComponentsInChildren<Transform>(true))

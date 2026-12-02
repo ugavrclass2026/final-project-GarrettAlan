@@ -12,7 +12,7 @@ namespace FinalProject.Players
         AlreadyTiny,
         /// <summary>The experience on top (design §5.7) says not right now.</summary>
         ExperienceBlocked,
-        /// <summary>The figure wasn't dropped on a street or sidewalk.</summary>
+        /// <summary>The player wasn't pointing at a street or sidewalk.</summary>
         NotOnBoard,
     }
 
@@ -48,7 +48,7 @@ namespace FinalProject.Players
                 case ShrinkBlock.NotHoldingControllers: return "Pick up your controllers to shrink";
                 case ShrinkBlock.AlreadyTiny: return "Already tiny";
                 case ShrinkBlock.ExperienceBlocked: return "Not right now";
-                case ShrinkBlock.NotOnBoard: return "Drop me on a street";
+                case ShrinkBlock.NotOnBoard: return "Point at a street";
                 default: return string.Empty;
             }
         }
