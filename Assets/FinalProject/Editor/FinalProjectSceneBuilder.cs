@@ -145,6 +145,25 @@ namespace FinalProject.Editor
             sources.GetArrayElementAtIndex(1).objectReferenceValue = simulated;
             alignerSO.ApplyModifiedPropertiesWithoutUndo();
 
+            // Manual fallback (Task 2): touch tag A then tag B with the right controller, trigger at each.
+            var manualAligner = alignmentObject.AddComponent<ManualTwoPointAligner>();
+            var manualSO = new SerializedObject(manualAligner);
+            manualSO.FindProperty("m_Anchor").objectReferenceValue = anchor;
+            manualSO.FindProperty("m_Aligner").objectReferenceValue = aligner;
+            manualSO.FindProperty("m_Head").objectReferenceValue = camera.transform;
+            manualSO.FindProperty("m_Tip").objectReferenceValue = FindRightHandAnchor(rig);
+            manualSO.ApplyModifiedPropertiesWithoutUndo();
+
+            // Instructions for the fallback: shown when the camera can't find the tags, or with Y (Task 2 Step 2b).
+            var helpPanel = alignmentObject.AddComponent<AlignmentHelpPanel>();
+            var helpSO = new SerializedObject(helpPanel);
+            helpSO.FindProperty("m_Aligner").objectReferenceValue = aligner;
+            helpSO.FindProperty("m_ManualAligner").objectReferenceValue = manualAligner;
+            helpSO.FindProperty("m_Anchor").objectReferenceValue = anchor;
+            helpSO.FindProperty("m_Head").objectReferenceValue = camera.transform;
+            helpSO.FindProperty("m_BackgroundMaterial").objectReferenceValue = debugMaterial;
+            helpSO.ApplyModifiedPropertiesWithoutUndo();
+
             // Networking: VelNetManager connects and logs in by itself; NetworkBootstrap joins the room
             // and spawns this player's avatar. A root object, since VelNet network objects can't nest.
             var velNetObject = new GameObject("VelNet");
@@ -220,6 +239,20 @@ namespace FinalProject.Editor
                 if (behaviour != null && behaviour.GetType().Name == "OVRPassthroughLayer")
                     Debug.LogWarning($"[FinalProjectSceneBuilder] Rig has an OVRPassthroughLayer on '{behaviour.name}'; passthrough should come from Unity's ARCameraManager only.");
             return true;
+        }
+
+        /// <summary>
+        /// The OVR rig's RightHandAnchor (TrackingSpace/RightHandAnchor), which follows the right
+        /// controller while one is held. Manual alignment (Task 2) measures from it. If it isn't in the
+        /// prefab, ManualTwoPointAligner finds it at runtime through OVRCameraRig.rightHandAnchor.
+        /// </summary>
+        static Transform FindRightHandAnchor(GameObject rig)
+        {
+            foreach (var t in rig.GetComponentsInChildren<Transform>(true))
+                if (t.name == "RightHandAnchor")
+                    return t;
+            Debug.LogWarning("[FinalProjectSceneBuilder] No 'RightHandAnchor' in the rig prefab; manual alignment will look it up at runtime.");
+            return null;
         }
 
         static Transform CreateSimulatedTag(Transform parent, string name, Vector3 position)
