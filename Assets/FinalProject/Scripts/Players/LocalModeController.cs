@@ -65,6 +65,9 @@ namespace FinalProject.Players
         public Func<bool> ExperienceAllowsShrink = () => true;
 
         Pose m_SavedRigPose;
+        Vector3 m_TinyStartFeet;
+        FirstPersonLocomotor m_Locomotor;
+        MetaCharacterController m_Character;
         Color m_SavedBackground;
         float m_GrowHeld;
         bool m_GrowFired;
@@ -91,6 +94,7 @@ namespace FinalProject.Players
         void Update()
         {
             var keyboard = Keyboard.current;
+            GuardAgainstFalling();
 
             if (keyboard != null && keyboard.f7Key.wasPressedThisFrame && Mode == PlayerMode.Giant)
             {
@@ -116,6 +120,27 @@ namespace FinalProject.Players
             }
         }
 
+        /// <summary>
+        /// Safety net: if a tiny player ends up more than a meter below the street they started on
+        /// (a gap in the colliders, or a collision layer missing from the locomotor), put them back.
+        /// </summary>
+        void GuardAgainstFalling()
+        {
+            if (Mode != PlayerMode.Tiny || m_Character == null || m_Locomotor == null)
+                return;
+            if (m_Rig.position.y > m_TinyStartFeet.y - 1f)
+                return;
+            Debug.LogWarning("[LocalModeController] Tiny player fell below the street; putting them back where they shrank.", this);
+            PlaceCharacterAt(m_TinyStartFeet, m_Character.Pose.rotation);
+            m_Locomotor.ResetPlayerToCharacter();
+        }
+
+        void PlaceCharacterAt(Vector3 feet, Quaternion rotation)
+        {
+            m_Character.SetPose(new Pose(feet + Vector3.up * (m_Character.Height * 0.5f + m_Character.SkinWidth + 0.01f), rotation));
+            m_Character.TryGround(0.5f);
+        }
+
         /// <summary>True when both Touch controllers are what drives the hands (not bare hands).</summary>
         public static bool HoldingControllers() =>
             OVRInput.GetActiveControllerForHand(OVRInput.Handedness.LeftHanded) == OVRInput.Controller.LTouch &&
@@ -131,7 +156,8 @@ namespace FinalProject.Players
             var walkable = LayerMask.NameToLayer(k_WalkableLayerName);
             if (walkable < 0)
                 return false;
-            if (!Physics.Raycast(worldPoint + Vector3.up * 0.02f, Vector3.down, out var hit, 0.1f, ~0, QueryTriggerInteraction.Ignore))
+            // All layers except Ignore Raycast (2), where the shrink figure lives.
+            if (!Physics.Raycast(worldPoint + Vector3.up * 0.02f, Vector3.down, out var hit, 0.1f, ~(1 << 2), QueryTriggerInteraction.Ignore))
                 return false;
             hitPoint = hit.point;
             return hit.collider.gameObject.layer == walkable;
@@ -309,8 +335,8 @@ namespace FinalProject.Players
             foreach (var turner in m_Rig.GetComponentsInChildren<TurnerEventBroadcaster>(true))
                 turner.SnapTurnDegrees = settings.SnapTurnDegrees;
 
-            var locomotor = m_Rig.GetComponentInChildren<FirstPersonLocomotor>(true);
-            var character = m_Rig.GetComponentInChildren<MetaCharacterController>(true);
+            var locomotor = m_Locomotor = m_Rig.GetComponentInChildren<FirstPersonLocomotor>(true);
+            var character = m_Character = m_Rig.GetComponentInChildren<MetaCharacterController>(true);
             if (locomotor == null || character == null)
             {
                 Debug.LogWarning("[LocalModeController] No FirstPersonLocomotor / CharacterController under the rig; tiny movement won't work.", this);
@@ -322,14 +348,21 @@ namespace FinalProject.Players
             if (locomotor.Acceleration > 0f)
                 locomotor.SpeedFactor = settings.TinyMoveSpeed * locomotor.GroundDamping / locomotor.Acceleration;
 
+            // Meta's Locomotor prefab collides only with Default, TransparentFX, Ignore Raycast and Water
+            // (mask 23). The city's streets and sidewalks are on BoardWalkable, so without this the tiny
+            // player falls straight through the ground (walls, on Default, would still block them).
+            var walkable = LayerMask.NameToLayer(k_WalkableLayerName);
+            if (walkable >= 0)
+                character.LayerMask = character.LayerMask | (1 << walkable);
+
             // Put the capsule under the player's head now; otherwise it would "walk" there from wherever
             // it was left, through the scaled-up city, and could get stuck behind a wall.
             var head = m_Camera.transform.position;
             var feet = new Vector3(head.x, m_Rig.position.y, head.z);
             var forward = Vector3.ProjectOnPlane(m_Camera.transform.forward, Vector3.up);
             var rotation = forward.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(forward, Vector3.up) : Quaternion.identity;
-            character.SetPose(new Pose(feet + Vector3.up * (character.Height * 0.5f + character.SkinWidth + 0.01f), rotation));
-            character.TryGround(0.5f);
+            m_TinyStartFeet = feet;
+            PlaceCharacterAt(feet, rotation);
             locomotor.EnableMovement();
         }
 

@@ -187,6 +187,16 @@ namespace FinalProject.Editor
             disableWhileTiny.GetArrayElementAtIndex(2).objectReferenceValue = helpPanel;
             modeSO.ApplyModifiedPropertiesWithoutUndo();
 
+            // The figure you drop on a street to shrink (Task 7). Built at runtime under the anchor.
+            var figure = tinyModeObject.AddComponent<FinalProject.Players.ShrinkFigure>();
+            var figureSO = new SerializedObject(figure);
+            figureSO.FindProperty("m_Anchor").objectReferenceValue = anchor;
+            figureSO.FindProperty("m_ModeController").objectReferenceValue = modeController;
+            figureSO.FindProperty("m_Head").objectReferenceValue = camera.transform;
+            figureSO.FindProperty("m_Material").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<Material>("Assets/FinalProject/Materials/Avatar/AvatarTinted.mat");
+            figureSO.ApplyModifiedPropertiesWithoutUndo();
+
             // Networking: VelNetManager connects and logs in by itself; NetworkBootstrap joins the room
             // and spawns this player's avatar. A root object, since VelNet network objects can't nest.
             var velNetObject = new GameObject("VelNet");

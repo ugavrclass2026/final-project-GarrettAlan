@@ -28,6 +28,9 @@ namespace FinalProject.Players
             new Color(0.55f, 0.35f, 1.00f), // violet
         };
 
+        /// <summary>A player's color by palette index (ShrinkFigure uses it so the figure matches your avatar).</summary>
+        public static Color PaletteColor(int index) => k_Palette[((index % PaletteSize) + PaletteSize) % PaletteSize];
+
         static readonly int k_BaseColorId = Shader.PropertyToID("_BaseColor");
         static readonly int k_ColorId = Shader.PropertyToID("_Color");
 
