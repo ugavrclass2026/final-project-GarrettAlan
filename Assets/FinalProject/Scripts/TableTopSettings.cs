@@ -31,6 +31,9 @@ namespace FinalProject
         [Tooltip("How often each player's avatar state is sent (Hz).")]
         public float AvatarSendRateHz = 30f;
 
+        [Tooltip("How often a roof's pose is sent while it is moving (Hz). Roofs at rest send nothing.")]
+        public float RoofSendRateHz = 30f;
+
         [Tooltip("Fade to/from black when shrinking or growing (seconds).")]
         public float FadeSeconds = 0.25f;
 

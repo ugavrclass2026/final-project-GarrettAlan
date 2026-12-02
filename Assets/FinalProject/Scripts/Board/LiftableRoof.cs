@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Oculus.Interaction;
 using UnityEngine;
 
@@ -29,6 +30,8 @@ namespace FinalProject.Board
         [SerializeField] float m_ReturnSeconds = 0.5f;
 
         Grabbable m_Grab;
+        readonly List<IInteractable> m_Interactables = new List<IInteractable>();
+        readonly List<int> m_ReleaseIds = new List<int>();
         Pose m_RestLocalPose;
         Pose m_ReturnFrom;
         float m_ReturnProgress = -1f; // < 0 when not returning
@@ -54,6 +57,10 @@ namespace FinalProject.Board
         void Awake()
         {
             m_Grab = GetComponent<Grabbable>();
+            // The hand-grab, grip and ray interactables BoardBuilder puts under the roof (for ForceRelease).
+            foreach (var behaviour in GetComponentsInChildren<MonoBehaviour>(true))
+                if (behaviour is IInteractable interactable)
+                    m_Interactables.Add(interactable);
             m_RestLocalPose = new Pose(transform.localPosition, transform.localRotation);
         }
 
@@ -93,6 +100,27 @@ namespace FinalProject.Board
         {
             m_ReturnFrom = new Pose(transform.localPosition, transform.localRotation);
             m_ReturnProgress = 0f;
+        }
+
+        /// <summary>Stops a glide in progress and leaves the roof where it is (BoardPieceSync, when another headset takes over).</summary>
+        public void CancelReturn() => m_ReturnProgress = -1f;
+
+        /// <summary>
+        /// Makes every local hand or controller holding this roof let go, without the roof gliding home
+        /// by itself unless <see cref="AutoReturn"/> is on (BoardPieceSync turns it off first when another
+        /// headset takes the roof). Uses the Interaction SDK's own release path
+        /// (IInteractable.RemoveInteractorByIdentifier), so the interactors and the Grabbable stay in step.
+        /// </summary>
+        public void ForceRelease()
+        {
+            foreach (var interactable in m_Interactables)
+            {
+                m_ReleaseIds.Clear();
+                foreach (var interactor in interactable.SelectingInteractorViews)
+                    m_ReleaseIds.Add(interactor.Identifier);
+                foreach (var id in m_ReleaseIds)
+                    interactable.RemoveInteractorByIdentifier(id);
+            }
         }
 
         /// <summary>Puts the roof back on its building immediately.</summary>

@@ -9,6 +9,7 @@ using Oculus.Interaction;
 using Oculus.Interaction.Grab;
 using Oculus.Interaction.HandGrab;
 using Oculus.Interaction.Surfaces;
+using VelNet;
 
 namespace FinalProject.Editor
 {
@@ -51,6 +52,13 @@ namespace FinalProject.Editor
 
         /// <summary>Board width in city meters (BoardSize x 45).</summary>
         public const float CitySize = 27f;
+
+        /// <summary>
+        /// VelNet scene network ids of the roofs are this plus the roof's index (100-107). VelNet needs
+        /// a unique non-zero id per scene object, identical on every build; keep other scene objects
+        /// out of this range.
+        /// </summary>
+        public const int FirstRoofSceneNetworkId = 100;
 
         const string k_MaterialFolder = "Assets/FinalProject/Materials/Board";
         // Meta Interaction SDK Quick Actions templates (com.meta.xr.sdk.interaction/Editor/QuickActions/Templates).
@@ -319,6 +327,7 @@ namespace FinalProject.Editor
                 Box(roof.transform, "Chimney", chimney + new Vector3(-0.3f, 0f, -0.3f), chimney + new Vector3(0.3f, 1f, 0.3f), m_P.Chimney);
 
                 AddRoofGrab(roof, slab.GetComponent<Collider>());
+                AddRoofNetworking(roof, Roofs);
                 Roofs++;
             }
 
@@ -432,6 +441,21 @@ namespace FinalProject.Editor
                     rayInteractable.InjectOptionalPointableElement(grabbable);
                     rayInteractable.InjectSurface(surface);
                 }
+            }
+
+            /// <summary>
+            /// Networking (Task 5 Part B): each roof is a VelNet scene object, found by VelNet when the scene
+            /// loads (isSceneObject) and owned by the master client until someone grabs it. The board root
+            /// is not a NetworkObject, so network objects never nest.
+            /// </summary>
+            static void AddRoofNetworking(GameObject roof, int index)
+            {
+                var sync = roof.AddComponent<BoardPieceSync>();
+                var networkObject = roof.AddComponent<NetworkObject>();
+                networkObject.isSceneObject = true;
+                networkObject.sceneNetworkId = FirstRoofSceneNetworkId + index;
+                networkObject.syncedComponents = new List<NetworkComponent> { sync };
+                sync.networkObject = networkObject;
             }
 
             /// <summary>A plain (unlinked) copy of an SDK template, so the board prefab doesn't nest package prefabs.</summary>
