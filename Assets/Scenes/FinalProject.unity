@@ -224,6 +224,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 7938000852920157243, guid: e5e9067b6c02d4749b9d34bd2df6b6db, type: 3}
+      propertyPath: _enableDynamicResolution
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7938000852920157243, guid: e5e9067b6c02d4749b9d34bd2df6b6db, type: 3}
+      propertyPath: requestScenePermissionOnStartup
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 7938000852929851871, guid: e5e9067b6c02d4749b9d34bd2df6b6db, type: 3}
       propertyPath: m_Name
       value: XRCameraRig
@@ -266,6 +274,18 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7938000852930145791, guid: e5e9067b6c02d4749b9d34bd2df6b6db, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7938000852931781155, guid: e5e9067b6c02d4749b9d34bd2df6b6db, type: 3}
+      propertyPath: m_AllowDynamicResolution
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7957434276202733047, guid: e5e9067b6c02d4749b9d34bd2df6b6db, type: 3}
+      propertyPath: m_AllowDynamicResolution
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7957434278264504941, guid: e5e9067b6c02d4749b9d34bd2df6b6db, type: 3}
+      propertyPath: m_AllowDynamicResolution
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -852,7 +872,7 @@ MonoBehaviour:
   m_RealignAction:
     m_UseReference: 0
     m_Action:
-      m_Name: 
+      m_Name: Realign
       m_Type: 0
       m_ExpectedControlType: 
       m_Id: 0162b2f8-badc-422b-bee2-3c309da6a04d
