@@ -1,0 +1,84 @@
+using FinalProject.Players;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace FinalProject.Tests
+{
+    public class MannequinMathTests
+    {
+        const float k_Upper = 0.3f;
+        const float k_Lower = 0.25f;
+
+        [Test]
+        public void Elbow_KeepsBoneLengths()
+        {
+            var shoulder = new Vector3(0.2f, 1.4f, 0f);
+            var target = new Vector3(0.3f, 1.1f, 0.35f);
+            var elbow = MannequinMath.SolveElbow(shoulder, target, k_Upper, k_Lower, Vector3.down, out var wrist);
+
+            Assert.That(Vector3.Distance(shoulder, elbow), Is.EqualTo(k_Upper).Within(1e-4f));
+            Assert.That(Vector3.Distance(elbow, wrist), Is.EqualTo(k_Lower).Within(1e-4f));
+            Assert.That(Vector3.Distance(wrist, target), Is.LessThan(1e-4f), "a reachable target is reached exactly");
+        }
+
+        [Test]
+        public void Elbow_BendsTowardPole()
+        {
+            var shoulder = Vector3.zero;
+            var target = new Vector3(0f, 0f, 0.4f);
+            var pole = new Vector3(0f, -1f, 0f);
+            var elbow = MannequinMath.SolveElbow(shoulder, target, k_Upper, k_Lower, pole, out _);
+
+            Assert.That(elbow.y, Is.LessThan(-0.05f), "elbow points down, toward the pole");
+            Assert.That(Mathf.Abs(elbow.x), Is.LessThan(1e-4f), "and stays in the plane of the pole");
+        }
+
+        [Test]
+        public void TooFar_ReachesAlongTheLine()
+        {
+            var shoulder = Vector3.zero;
+            var target = new Vector3(0f, 0f, 2f);
+            var elbow = MannequinMath.SolveElbow(shoulder, target, k_Upper, k_Lower, Vector3.down, out var wrist);
+
+            Assert.That(wrist.z, Is.EqualTo(k_Upper + k_Lower).Within(0.01f), "the arm stretches straight toward the target");
+            Assert.That(Mathf.Abs(wrist.y), Is.LessThan(0.02f));
+            Assert.That(Vector3.Distance(shoulder, elbow), Is.EqualTo(k_Upper).Within(1e-4f));
+        }
+
+        [Test]
+        public void TooClose_StaysValid()
+        {
+            var shoulder = Vector3.zero;
+            var elbow = MannequinMath.SolveElbow(shoulder, shoulder, k_Upper, k_Lower, Vector3.down, out var wrist);
+
+            Assert.That(Vector3.Distance(shoulder, elbow), Is.EqualTo(k_Upper).Within(1e-4f));
+            Assert.That(Vector3.Distance(elbow, wrist), Is.EqualTo(k_Lower).Within(1e-4f));
+            Assert.That(float.IsNaN(elbow.x) || float.IsNaN(wrist.x), Is.False);
+        }
+
+        [Test]
+        public void Stance_InsideSquare_PushedToNearestEdge()
+        {
+            var pushed = MannequinMath.KeepOutsideSquare(new Vector2(0.1f, -0.4f), 0.45f);
+            Assert.That(pushed.x, Is.EqualTo(0.1f).Within(1e-5f));
+            Assert.That(pushed.y, Is.EqualTo(-0.45f).Within(1e-5f));
+        }
+
+        [Test]
+        public void Stance_OutsideSquare_Unchanged()
+        {
+            var point = new Vector2(0.6f, 0.2f);
+            Assert.That(MannequinMath.KeepOutsideSquare(point, 0.45f), Is.EqualTo(point));
+        }
+
+        [Test]
+        public void Stance_FollowsOnlyBeyondMaxLean()
+        {
+            var stance = Vector2.zero;
+            Assert.That(MannequinMath.FollowWithin(stance, new Vector2(0.2f, 0f), 0.3f), Is.EqualTo(stance),
+                "a lean inside the limit leaves the hips where they are");
+            var moved = MannequinMath.FollowWithin(stance, new Vector2(0.5f, 0f), 0.3f);
+            Assert.That(moved.x, Is.EqualTo(0.2f).Within(1e-5f), "a longer lean drags the hips to the limit");
+        }
+    }
+}

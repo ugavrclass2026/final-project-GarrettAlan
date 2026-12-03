@@ -6,7 +6,8 @@ namespace FinalProject.Players
     /// <summary>
     /// Draws another player from their <see cref="TableTopAvatarSync"/> state: a head (with a visor
     /// showing where they look), two mitten hands that close with grip/pinch, and, for tiny players,
-    /// a body hanging below the head. Primitives only for now (art pass is Task 16).
+    /// a body hanging below the head. Primitives, except that a giant seen by a tiny player is drawn
+    /// as a posed faceless mannequin instead (<see cref="MannequinRig"/>, Task 21).
     ///
     /// The visual root is moved under the SharedWorldAnchor and every part is placed at its
     /// anchor-space pose, so it follows this headset's view of the board, including the scaled-up
@@ -47,6 +48,9 @@ namespace FinalProject.Players
         [SerializeField] Transform m_LeftHand;
         [SerializeField] Transform m_RightHand;
 
+        [Tooltip("Faceless mannequin drawn for a giant while this headset's player is tiny (Task 21). Replaces the head sphere and mitten hands.")]
+        [SerializeField] MannequinRig m_Mannequin;
+
         [Tooltip("Renderers tinted with the player's color (the visor is left out so facing stays readable).")]
         [SerializeField] Renderer[] m_TintedRenderers = new Renderer[0];
 
@@ -68,6 +72,8 @@ namespace FinalProject.Players
             m_LeftHandBaseScale = m_LeftHand.localScale;
             m_RightHandBaseScale = m_RightHand.localScale;
             m_Block = new MaterialPropertyBlock();
+            if (m_Mannequin != null)
+                m_Mannequin.gameObject.SetActive(false);
             m_Visual.gameObject.SetActive(false);
         }
 
@@ -113,11 +119,35 @@ namespace FinalProject.Players
 
             var size = AvatarState.AvatarScale(state.Mode, TableTopSettings.Instance.Scale);
 
+            // A giant seen from inside the board is a whole faceless mannequin (design §5.4, Task 21).
+            // Giants see each other's real bodies in passthrough, so giants never see it.
+            var viewerTiny = LocalModeController.Instance != null && LocalModeController.Instance.Mode == PlayerMode.Tiny;
+            var showMannequin = m_Mannequin != null && viewerTiny && state.Mode == PlayerMode.Giant;
+            if (m_Mannequin != null && m_Mannequin.gameObject.activeSelf != showMannequin)
+            {
+                m_Mannequin.gameObject.SetActive(showMannequin);
+                m_Mannequin.ResetPose();
+            }
+            if (m_Head.gameObject.activeSelf == showMannequin)
+                m_Head.gameObject.SetActive(!showMannequin);
+            if (showMannequin)
+            {
+                if (snap)
+                    m_Mannequin.ResetPose();
+                m_Mannequin.Apply(m_ShownHead, state.LeftTracked, m_ShownLeft, m_ShownLeftGrip,
+                    state.RightTracked, m_ShownRight, m_ShownRightGrip);
+                PlaceHand(m_LeftHand, m_ShownLeft, false, 0f, m_LeftHandBaseScale, size);
+                PlaceHand(m_RightHand, m_ShownRight, false, 0f, m_RightHandBaseScale, size);
+                if (m_Body.gameObject.activeSelf)
+                    m_Body.gameObject.SetActive(false);
+                return;
+            }
+
             m_Head.SetLocalPositionAndRotation(m_ShownHead.position, m_ShownHead.rotation);
             m_Head.localScale = m_HeadBaseScale * size;
 
-            // Body: tiny players only. Giants see each other's real bodies in passthrough, and to a tiny
-            // player a giant is a looming head and hands (design §1). Upright, facing the head's yaw.
+            // Body: tiny players only (a giant's body for tiny viewers is the mannequin above).
+            // Upright, facing the head's yaw.
             var showBody = state.Mode == PlayerMode.Tiny;
             if (m_Body.gameObject.activeSelf != showBody)
                 m_Body.gameObject.SetActive(showBody);
