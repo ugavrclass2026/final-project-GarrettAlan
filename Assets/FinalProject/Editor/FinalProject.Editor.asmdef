@@ -8,6 +8,9 @@
         "Unity.XR.MetaOpenXR",
         "Unity.XR.OpenXR",
         "Oculus.Interaction",
+        "Oculus.VR",
+        "Oculus.VR.Editor",
+        "meta.xr.mrutilitykit",
         "Unity.InputSystem",
         "VelNet"
     ],

@@ -2,9 +2,10 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Meta.XR;
+using Unity.Collections;
 using UnityEngine;
-using UnityEngine.XR.ARFoundation;
-using UnityEngine.XR.ARSubsystems;
+using UnityEngine.Rendering;
 #if UNITY_ANDROID
 using UnityEngine.Android;
 #endif
@@ -15,24 +16,28 @@ namespace FinalProject.Anchoring
     /// <summary>
     /// Finds AprilTags in the Quest's passthrough camera and reports their world poses.
     ///
+    /// Image source: Meta's Passthrough Camera Access (MR Utility Kit <see cref="PassthroughCameraAccess"/>).
+    /// Until 3 Dec 2026 this used AR Foundation CPU images (Meta OpenXR "Camera Image Support"), but that
+    /// provider stops delivering new images 2-5 s after it starts and only recovers ~30 s later
+    /// (AImageReader -30001, see the implementation plan's progress log), so it was replaced.
+    ///
     /// Pipeline per processed frame:
-    ///   1. Acquire the latest CPU image from AR Foundation (Meta OpenXR "Camera Image Support").
-    ///   2. Copy its luma (Y) plane into the AprilTag image buffer. No color conversion needed.
-    ///   3. Run detection and pose estimation on a worker thread (keeps the render loop smooth).
-    ///   4. Back on the main thread, convert each tag from camera space to world space using the
-    ///      head pose captured with the image and the camera's offset on the headset.
+    ///   1. When the camera has a new image, record its world pose (Passthrough Camera Access gives the
+    ///      camera pose at the image's own timestamp) and its intrinsics, and start a non-blocking GPU
+    ///      readback of the camera texture.
+    ///   2. When the readback is done, convert it to grayscale and run detection and pose estimation on
+    ///      a worker thread (keeps the render loop smooth).
+    ///   3. Back on the main thread, convert each tag from camera space to world space.
     ///
     /// Uses Keijiro's jp.keijiro.apriltag native library directly (its Interop layer) instead of its
     /// TagDetector wrapper, because the wrapper assumes a centered principal point and square pixels;
     /// the Quest camera's real intrinsics are used here instead.
     ///
     /// Tag family: tagStandard41h12 (the only family that package ships).
-    /// Only works in an Android build on the headset: Quest Link does not provide camera images.
+    /// Only runs in an Android build on the headset (Quest 3 / 3S).
     /// </summary>
     public sealed class PassthroughAprilTagDetector : TagObservationSource
     {
-        const string k_HeadsetCameraPermission = "horizonos.permission.HEADSET_CAMERA";
-
         public enum State
         {
             Stopped,
@@ -44,11 +49,11 @@ namespace FinalProject.Anchoring
         }
 
         [Header("References")]
-        [Tooltip("The ARCameraManager on the XR Origin's camera. Found automatically if empty.")]
-        [SerializeField] ARCameraManager m_CameraManager;
+        [Tooltip("Meta Passthrough Camera Access component (MR Utility Kit). Keep it disabled in the scene: this detector enables it while it is looking for tags and disables it when alignment stops, which frees the camera.")]
+        [SerializeField] PassthroughCameraAccess m_CameraAccess;
 
-        [Tooltip("Head (center eye) transform. Defaults to the main camera.")]
-        [SerializeField] Transform m_Head;
+        [Tooltip("The OVRCameraRig's TrackingSpace. Passthrough Camera Access gives camera poses in tracking space; this turns them into world space. Found automatically if empty.")]
+        [SerializeField] Transform m_TrackingSpace;
 
         [Header("Tags")]
         [Tooltip("AprilTag 'tag size' in meters: the edge where the black ring meets the inner white square. For tagStandard41h12 that is 5 of the tag's 9 cells (a tag printed 18 cm across has a 10 cm tag size). Not the outside of the black ring or the whole printout. Measure the printout: this sets the distance scale of every detection.")]
@@ -58,8 +63,11 @@ namespace FinalProject.Anchoring
         [SerializeField] float m_MinDecisionMargin = 30f;
 
         [Header("Camera")]
-        [Tooltip("Which passthrough camera Unity's CPU image comes from. If tags appear shifted ~6 cm sideways from the real ones, try the other eye.")]
-        [SerializeField] PassthroughCameraEye m_CameraEye = PassthroughCameraEye.Left;
+        [Tooltip("Flip the camera image's rows before detection. Passthrough Camera Access textures store the bottom row first. If the camera runs but never finds a tag, the image may be mirrored: try toggling this.")]
+        [SerializeField] bool m_FlipImageVertically = true;
+
+        [Tooltip("Give up waiting for the first camera image after this many seconds.")]
+        [SerializeField] float m_CameraStartTimeout = 10f;
 
         [Header("Performance")]
         [Tooltip("Upper limit on processed frames per second while detecting.")]
@@ -85,12 +93,12 @@ namespace FinalProject.Anchoring
             State.WaitingForPermission => "Camera: waiting for permission",
             State.PermissionDenied => "Camera: permission denied (enable it in Settings > Apps > Permissions)",
             State.WaitingForCamera => "Camera: starting",
-            State.Detecting => m_UsingFallbackExtrinsics ? "Camera: detecting (APPROXIMATE camera offset!)" : "Camera: detecting",
+            State.Detecting => "Camera: detecting",
             _ => CurrentState.ToString(),
         };
 
         // Work handed to the worker thread. Native objects are only touched by one thread at a time:
-        // the main thread never starts a new frame while a task is running.
+        // the main thread never starts a new frame while a readback or task is running.
         struct RawDetection
         {
             public int Id;
@@ -102,25 +110,31 @@ namespace FinalProject.Anchoring
 
         struct FrameJob
         {
+            public int Width, Height;
+            public bool FlipVertically;
             public double Fx, Fy, Cx, Cy;
             public double TagSize;
             public float MinDecisionMargin;
-            public Pose CameraWorldPose; // Unity-convention camera frame at capture time
+            public Pose CameraWorldPose; // Unity-convention camera frame (x right, y up, z forward) at the image's timestamp
             public float CaptureTime;
         }
 
         Interop.Detector m_Detector;
         Interop.Family m_Family;
         Interop.ImageU8 m_Image;
+        NativeArray<Color32> m_ReadbackBuffer; // GPU readback target (persistent)
+        Color32[] m_Pixels;                    // managed copy handed to the worker thread
+        AsyncGPUReadbackRequest m_Readback;
+        bool m_ReadbackPending;
         Task<List<RawDetection>> m_PendingTask;
         FrameJob m_PendingJob;
-        double m_LastImageTimestamp = double.NaN;
+        DateTime m_LastImageTimestamp;
         float m_NextAcquireTime;
-        bool m_UsingFallbackExtrinsics;
+        bool m_LoggedFirstFrame;
         Coroutine m_StartupRoutine;
         // Why the state is Unsupported, shown in StatusText so the headset says what's actually wrong.
         string m_UnsupportedReason = k_ReasonHeadsetOnly;
-        const string k_ReasonHeadsetOnly = "headset build only; Quest Link has no camera images";
+        const string k_ReasonHeadsetOnly = "headset build only";
 
         void SetUnsupported(string reason)
         {
@@ -130,7 +144,7 @@ namespace FinalProject.Anchoring
 
         void Reset()
         {
-            m_CameraManager = FindAnyObjectByType<ARCameraManager>();
+            m_CameraAccess = FindAnyObjectByType<PassthroughCameraAccess>(FindObjectsInactive.Include);
         }
 
         protected override void OnRunningChanged(bool running)
@@ -147,6 +161,7 @@ namespace FinalProject.Anchoring
                     StopCoroutine(m_StartupRoutine);
                     m_StartupRoutine = null;
                 }
+                StopCamera();
                 if (IsSupported)
                     CurrentState = State.Stopped;
                 else
@@ -163,13 +178,15 @@ namespace FinalProject.Anchoring
         void OnDisable()
         {
             m_StartupRoutine = null;
-            WaitForPendingTask();
+            StopCamera();
         }
 
         void OnDestroy()
         {
-            WaitForPendingTask();
+            StopCamera();
             DisposeNative();
+            if (m_ReadbackBuffer.IsCreated)
+                m_ReadbackBuffer.Dispose();
         }
 
         IEnumerator StartupRoutine()
@@ -181,37 +198,39 @@ namespace FinalProject.Anchoring
                 yield break;
             }
 
-            if (m_CameraManager == null)
-                m_CameraManager = FindAnyObjectByType<ARCameraManager>();
-            if (m_Head == null && Camera.main != null)
-                m_Head = Camera.main.transform;
-            if (m_CameraManager == null || m_Head == null)
+            if (m_CameraAccess == null)
+                m_CameraAccess = FindAnyObjectByType<PassthroughCameraAccess>(FindObjectsInactive.Include);
+            if (m_TrackingSpace == null)
             {
-                Debug.LogError("[PassthroughAprilTagDetector] Needs an ARCameraManager and a head transform.", this);
-                SetUnsupported("no ARCameraManager or head transform on the rig");
+                var rig = FindAnyObjectByType<OVRCameraRig>();
+                if (rig != null)
+                    m_TrackingSpace = rig.trackingSpace;
+            }
+            if (m_CameraAccess == null)
+            {
+                Debug.LogError("[PassthroughAprilTagDetector] Needs a PassthroughCameraAccess component in the scene.", this);
+                SetUnsupported("no PassthroughCameraAccess in the scene");
                 m_StartupRoutine = null;
                 yield break;
             }
-
-            if (!IsCameraImageSupportEnabled())
+            if (!PassthroughCameraAccess.IsSupported)
             {
-                Debug.LogError("[PassthroughAprilTagDetector] 'Camera Image Support' is off. Enable it under Project Settings > XR Plug-in Management > OpenXR (Android) > Meta Quest: Camera (Passthrough) gear icon.", this);
-                SetUnsupported("Camera Image Support is off in the Android OpenXR settings");
+                SetUnsupported("needs a Quest 3 or 3S with an up-to-date Horizon OS");
                 m_StartupRoutine = null;
                 yield break;
             }
 
 #if UNITY_ANDROID
-            // The Meta camera subsystem checks this permission only when it starts. If we had to ask
-            // for it, restart the ARCameraManager afterwards so camera images become available.
-            if (!Permission.HasUserAuthorizedPermission(k_HeadsetCameraPermission))
+            // All runtime permission requests for the camera come from here (Meta recommends one place).
+            var permission = OVRPermissionsRequester.PassthroughCameraAccessPermission;
+            if (!Permission.HasUserAuthorizedPermission(permission))
             {
                 CurrentState = State.WaitingForPermission;
                 bool? granted = null;
                 var callbacks = new PermissionCallbacks();
                 callbacks.PermissionGranted += _ => granted = true;
                 callbacks.PermissionDenied += _ => granted = false;
-                Permission.RequestUserPermission(k_HeadsetCameraPermission, callbacks);
+                Permission.RequestUserPermission(permission, callbacks);
                 while (granted == null)
                     yield return null;
 
@@ -221,25 +240,27 @@ namespace FinalProject.Anchoring
                     m_StartupRoutine = null;
                     yield break;
                 }
-
-                CurrentState = State.WaitingForCamera;
-                m_CameraManager.enabled = false;
-                yield return null;
-                m_CameraManager.enabled = true;
             }
 #endif
 
             CurrentState = State.WaitingForCamera;
-            m_UsingFallbackExtrinsics = !PassthroughCameraExtrinsics.TryGetHeadFromCamera(m_CameraEye, out _);
-            if (m_UsingFallbackExtrinsics)
-                Debug.LogWarning("[PassthroughAprilTagDetector] Could not read the camera's position on the headset; using an approximate offset.", this);
-
-            // Give the camera subsystem a moment to start before polling it (it logs a warning on
-            // every call made before it's ready).
-            while (m_CameraManager.subsystem == null || !m_CameraManager.subsystem.running)
+            m_CameraAccess.enabled = true; // starts the camera (it disables itself again if that fails)
+            var deadline = Time.unscaledTime + m_CameraStartTimeout;
+            while (!m_CameraAccess.IsPlaying)
+            {
+                if (!m_CameraAccess.enabled || Time.unscaledTime > deadline)
+                {
+                    Debug.LogError("[PassthroughAprilTagDetector] Passthrough Camera Access did not start. Check the log above for its own error.", this);
+                    m_CameraAccess.enabled = false;
+                    SetUnsupported("the passthrough camera did not start");
+                    m_StartupRoutine = null;
+                    yield break;
+                }
                 yield return null;
-            yield return new WaitForSecondsRealtime(0.5f);
+            }
 
+            m_LastImageTimestamp = default;
+            m_LoggedFirstFrame = false;
             CurrentState = State.Detecting;
             m_StartupRoutine = null;
         }
@@ -253,6 +274,17 @@ namespace FinalProject.Anchoring
                 ConsumeResults();
             }
 
+            if (m_ReadbackPending)
+            {
+                if (!m_Readback.done)
+                    return;
+                m_ReadbackPending = false;
+                if (m_Readback.hasError)
+                    return;
+                StartDetection();
+                return;
+            }
+
             if (!IsRunning || CurrentState != State.Detecting)
                 return;
             if (Time.unscaledTime < m_NextAcquireTime)
@@ -263,88 +295,77 @@ namespace FinalProject.Anchoring
 
         void TryStartFrame()
         {
-            if (!m_CameraManager.TryAcquireLatestCpuImage(out var image))
+            var camera = m_CameraAccess;
+            if (camera == null || !camera.enabled || !camera.IsPlaying)
                 return;
 
-            using (image)
+            // Skip images we've already processed (the render loop is faster than the camera).
+            var timestamp = camera.Timestamp;
+            if (timestamp == m_LastImageTimestamp)
+                return;
+            m_LastImageTimestamp = timestamp;
+            m_NextAcquireTime = Time.unscaledTime + 1f / m_MaxDetectionsPerSecond;
+
+            var texture = camera.GetTexture();
+            var resolution = camera.CurrentResolution;
+            if (texture == null || resolution.x <= 0 || resolution.y <= 0)
+                return;
+
+            // Camera pose at the image's own timestamp, in tracking space, then in world space.
+            var trackingPose = camera.GetCameraPose();
+            var cameraWorldPose = m_TrackingSpace != null
+                ? new Pose(m_TrackingSpace.TransformPoint(trackingPose.position), m_TrackingSpace.rotation * trackingPose.rotation)
+                : trackingPose;
+
+            var intrinsics = camera.Intrinsics;
+            var job = new FrameJob
             {
-                // Skip frames we've already processed (the render loop is faster than the camera).
-                if (image.timestamp == m_LastImageTimestamp)
-                    return;
-                m_LastImageTimestamp = image.timestamp;
-                m_NextAcquireTime = Time.unscaledTime + 1f / m_MaxDetectionsPerSecond;
+                Width = resolution.x,
+                Height = resolution.y,
+                FlipVertically = m_FlipImageVertically,
+                TagSize = m_TagSizeMeters,
+                MinDecisionMargin = m_MinDecisionMargin,
+                CameraWorldPose = cameraWorldPose,
+                CaptureTime = Time.unscaledTime,
+            };
+            PassthroughImageMath.ImageIntrinsics(intrinsics.FocalLength, intrinsics.PrincipalPoint,
+                intrinsics.SensorResolution, resolution, out job.Fx, out job.Fy, out job.Cx, out job.Cy);
 
-                if (!m_CameraManager.TryGetIntrinsics(out var intrinsics))
-                    return;
-
-                // Capture the camera's world pose now, as close to the image's capture as we can get.
-                PassthroughCameraExtrinsics.TryGetHeadFromCamera(m_CameraEye, out var headFromCamera);
-                var cameraWorldPose = new Pose(
-                    m_Head.TransformPoint(headFromCamera.position),
-                    m_Head.rotation * headFromCamera.rotation);
-
-                if (!CopyLumaPlane(image))
-                    return;
-
-                var job = new FrameJob
-                {
-                    TagSize = m_TagSizeMeters,
-                    MinDecisionMargin = m_MinDecisionMargin,
-                    CameraWorldPose = cameraWorldPose,
-                    CaptureTime = Time.unscaledTime,
-                };
-                ScaleIntrinsics(intrinsics, image.width, image.height, ref job);
-
-                m_Detector.QuadDecimate = m_QuadDecimate;
-                m_PendingJob = job;
-                var detector = m_Detector;
-                var nativeImage = m_Image;
-                m_PendingTask = Task.Run(() => DetectOnWorker(detector, nativeImage, job));
-            }
-        }
-
-        bool CopyLumaPlane(XRCpuImage image)
-        {
-            if (image.planeCount < 1)
-                return false;
-            if (image.format != XRCpuImage.Format.AndroidYuv420_888 && image.format != XRCpuImage.Format.OneComponent8)
+            if (!m_LoggedFirstFrame)
             {
-                Debug.LogWarning($"[PassthroughAprilTagDetector] Unexpected camera image format {image.format}.", this);
-                return false;
+                m_LoggedFirstFrame = true;
+                var head = Camera.main != null ? Camera.main.transform : null;
+                var fromHead = head != null ? Vector3.Distance(head.position, cameraWorldPose.position) : float.NaN;
+                // Sanity check for the headset log: the camera should be a few cm from the eyes. A large
+                // distance means the tracking-space conversion is wrong.
+                Debug.Log($"[PassthroughAprilTagDetector] Camera running: {resolution.x}x{resolution.y}, sensor {intrinsics.SensorResolution}, " +
+                          $"f=({job.Fx:F1}, {job.Fy:F1}) c=({job.Cx:F1}, {job.Cy:F1}), camera {fromHead:F3} m from the head.", this);
             }
 
-            EnsureNative(image.width, image.height);
-
-            var plane = image.GetPlane(0);
-            if (plane.pixelStride != 1)
-                return false;
-
-            var source = plane.data.AsReadOnlySpan();
-            var destination = m_Image.Buffer;
-            var width = image.width;
-            var destinationStride = m_Image.Stride;
-            for (var y = 0; y < image.height; y++)
-                source.Slice(y * plane.rowStride, width).CopyTo(destination.Slice(y * destinationStride, width));
-            return true;
+            EnsureBuffers(resolution.x, resolution.y);
+            m_PendingJob = job;
+            m_Readback = AsyncGPUReadback.RequestIntoNativeArray(ref m_ReadbackBuffer, texture);
+            m_ReadbackPending = true;
         }
 
-        /// <summary>
-        /// The intrinsics describe the sensor at its calibration resolution; the CPU image may be
-        /// smaller. Scale uniformly by width and assume any aspect difference is a centered crop.
-        /// </summary>
-        static void ScaleIntrinsics(XRCameraIntrinsics intrinsics, int width, int height, ref FrameJob job)
+        void StartDetection()
         {
-            var calibration = intrinsics.resolution;
-            var scale = calibration.x > 0 ? (double)width / calibration.x : 1.0;
-            var verticalCrop = calibration.y * scale - height;
-            job.Fx = intrinsics.focalLength.x * scale;
-            job.Fy = intrinsics.focalLength.y * scale;
-            job.Cx = intrinsics.principalPoint.x * scale;
-            job.Cy = intrinsics.principalPoint.y * scale - verticalCrop * 0.5;
+            var job = m_PendingJob;
+            if (m_Pixels == null || m_Pixels.Length != job.Width * job.Height || !m_ReadbackBuffer.IsCreated)
+                return;
+            m_ReadbackBuffer.CopyTo(m_Pixels);
+
+            m_Detector.QuadDecimate = m_QuadDecimate;
+            var detector = m_Detector;
+            var image = m_Image;
+            var pixels = m_Pixels;
+            m_PendingTask = Task.Run(() => DetectOnWorker(detector, image, pixels, job));
         }
 
-        static List<RawDetection> DetectOnWorker(Interop.Detector detector, Interop.ImageU8 image, FrameJob job)
+        static List<RawDetection> DetectOnWorker(Interop.Detector detector, Interop.ImageU8 image, Color32[] pixels, FrameJob job)
         {
+            PassthroughImageMath.RgbaToLuma(pixels, job.Width, job.Height, job.FlipVertically, image.Buffer, image.Stride);
+
             var results = new List<RawDetection>();
             using var detections = detector.Detect(image);
             for (var i = 0; i < detections.Length; i++)
@@ -410,8 +431,17 @@ namespace FinalProject.Anchoring
 
         static Vector3 CvToUnity(Vector3 v) => new Vector3(v.x, -v.y, v.z);
 
-        void EnsureNative(int width, int height)
+        void EnsureBuffers(int width, int height)
         {
+            var pixelCount = width * height;
+            if (!m_ReadbackBuffer.IsCreated || m_ReadbackBuffer.Length != pixelCount)
+            {
+                if (m_ReadbackBuffer.IsCreated)
+                    m_ReadbackBuffer.Dispose();
+                m_ReadbackBuffer = new NativeArray<Color32>(pixelCount, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                m_Pixels = new Color32[pixelCount];
+            }
+
             if (m_Image != null && m_Image.Width == width && m_Image.Height == height)
                 return;
 
@@ -429,13 +459,22 @@ namespace FinalProject.Anchoring
             }
         }
 
-        void WaitForPendingTask()
+        /// <summary>Finishes any in-flight readback and detection, then turns the camera off.</summary>
+        void StopCamera()
         {
-            if (m_PendingTask == null)
-                return;
-            try { m_PendingTask.Wait(); }
-            catch (AggregateException) { }
-            m_PendingTask = null;
+            if (m_ReadbackPending)
+            {
+                m_Readback.WaitForCompletion();
+                m_ReadbackPending = false;
+            }
+            if (m_PendingTask != null)
+            {
+                try { m_PendingTask.Wait(); }
+                catch (AggregateException) { }
+                m_PendingTask = null;
+            }
+            if (m_CameraAccess != null && m_CameraAccess.enabled)
+                m_CameraAccess.enabled = false;
         }
 
         void DisposeNative()
@@ -448,17 +487,6 @@ namespace FinalProject.Anchoring
             m_Detector = null;
             m_Family = null;
             m_Image = null;
-        }
-
-        static bool IsCameraImageSupportEnabled()
-        {
-#if UNITY_ANDROID && !UNITY_EDITOR
-            var settings = UnityEngine.XR.OpenXR.OpenXRSettings.Instance;
-            var feature = settings != null ? settings.GetFeature<UnityEngine.XR.OpenXR.Features.Meta.ARCameraFeature>() : null;
-            return feature != null && feature.enabled && feature.cameraImageSupportEnabled;
-#else
-            return false;
-#endif
         }
     }
 }

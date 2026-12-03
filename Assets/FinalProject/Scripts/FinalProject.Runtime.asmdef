@@ -12,6 +12,7 @@
         "AprilTag.Runtime",
         "Oculus.Interaction",
         "Oculus.VR",
+        "meta.xr.mrutilitykit",
         "VelNet"
     ],
     "includePlatforms": [],

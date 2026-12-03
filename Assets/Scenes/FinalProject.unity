@@ -224,14 +224,6 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
-    - target: {fileID: 7938000852920157243, guid: e5e9067b6c02d4749b9d34bd2df6b6db, type: 3}
-      propertyPath: _enableDynamicResolution
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7938000852920157243, guid: e5e9067b6c02d4749b9d34bd2df6b6db, type: 3}
-      propertyPath: requestScenePermissionOnStartup
-      value: 1
-      objectReference: {fileID: 0}
     - target: {fileID: 7938000852929851871, guid: e5e9067b6c02d4749b9d34bd2df6b6db, type: 3}
       propertyPath: m_Name
       value: XRCameraRig
@@ -274,18 +266,6 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7938000852930145791, guid: e5e9067b6c02d4749b9d34bd2df6b6db, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7938000852931781155, guid: e5e9067b6c02d4749b9d34bd2df6b6db, type: 3}
-      propertyPath: m_AllowDynamicResolution
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7957434276202733047, guid: e5e9067b6c02d4749b9d34bd2df6b6db, type: 3}
-      propertyPath: m_AllowDynamicResolution
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7957434278264504941, guid: e5e9067b6c02d4749b9d34bd2df6b6db, type: 3}
-      propertyPath: m_AllowDynamicResolution
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -398,6 +378,60 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1024258846
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1024258847}
+  - component: {fileID: 1024258848}
+  m_Layer: 0
+  m_Name: Passthrough Camera Access
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1024258847
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1024258846}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2063422894}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1024258848
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1024258846}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ef9a7893e57c04c0db4114c70954b915, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: meta.xr.mrutilitykit::Meta.XR.PassthroughCameraAccess
+  CameraPosition: 0
+  RequestedResolution: {x: 1280, y: 960}
+  _maxFramerate: 60
+  TargetMaterial: {fileID: 0}
+  _texturePropertyName: 
+--- !u!4 &1114770527 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7938000852930213053, guid: e5e9067b6c02d4749b9d34bd2df6b6db, type: 3}
+  m_PrefabInstance: {fileID: 781518394}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1149866133
 GameObject:
   m_ObjectHideFlags: 0
@@ -861,7 +895,7 @@ MonoBehaviour:
   m_TagIdA: 0
   m_TagIdB: 1
   m_YawOffsetDegrees: -45
-  m_SamplesPerTag: 30
+  m_SamplesPerTag: 20
   m_MaxHeadAngularSpeed: 30
   m_MaxHeadLinearSpeed: 0.3
   m_HeadMotionCooldown: 0.25
@@ -918,6 +952,7 @@ Transform:
   m_Children:
   - {fileID: 1376618722}
   - {fileID: 1420816537}
+  - {fileID: 1024258847}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &2063422895
@@ -932,12 +967,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3f1afbe5e9ce70f46b456d498e6aa652, type: 3}
   m_Name: 
   m_EditorClassIdentifier: FinalProject.Runtime::FinalProject.Anchoring.PassthroughAprilTagDetector
-  m_CameraManager: {fileID: 781518400}
-  m_Head: {fileID: 781518395}
+  m_CameraAccess: {fileID: 1024258848}
+  m_TrackingSpace: {fileID: 1114770527}
   m_TagSizeMeters: 0.1
   m_MinDecisionMargin: 30
-  m_CameraEye: 0
-  m_MaxDetectionsPerSecond: 15
+  m_FlipImageVertically: 1
+  m_CameraStartTimeout: 10
+  m_MaxDetectionsPerSecond: 10
   m_QuadDecimate: 2
 --- !u!114 &2063422896
 MonoBehaviour:

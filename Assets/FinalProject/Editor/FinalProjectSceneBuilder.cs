@@ -3,6 +3,7 @@ using FinalProject.Anchoring;
 using FinalProject.Board;
 using FinalProject.DebugTools;
 using FinalProject.Networking;
+using Meta.XR;
 using Unity.XR.CoreUtils;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -27,7 +28,7 @@ namespace FinalProject.Editor
         public const string ScenePath = "Assets/Scenes/FinalProject.unity";
         // The XR rig is a hand-configured prefab (Task 19): a variant of Meta's OVRCameraRig with the
         // Interaction SDK's OVR comprehensive interaction rig, a Unity XR Origin, AR Foundation's
-        // ARCameraManager (passthrough + camera images) and ARAnchorManager, RigInteractionModes,
+        // ARCameraManager (passthrough only) and ARAnchorManager, RigInteractionModes,
         // touch-only hands and locomotion off. Edit it in Prefab Mode; this builder only places it.
         public const string RigPrefabPath = "Assets/FinalProject/Prefabs/XRCameraRig.prefab";
         const string k_DebugMaterialPath = "Assets/FinalProject/Materials/DebugUnlitVertexColor.mat";
@@ -44,6 +45,12 @@ namespace FinalProject.Editor
         // tag A at the board's (-X, -Z) corner and tag B at (+X, +Z). Assumes a square mat; for a
         // rectangular one use -atan(width / depth) in degrees instead.
         const float k_YawOffsetDegrees = -45f;
+
+        // AprilTag alignment tuning, set in the Inspector on 3 Dec 2026 while testing Passthrough Camera
+        // Access on the headset (Task 22), and kept here so a rebuild doesn't reset them to the
+        // components' defaults (30 samples, 15 detections per second).
+        const int k_SamplesPerTag = 20;
+        const int k_MaxDetectionsPerSecond = 10;
 
         // VelNet server. The lab's public test server for now; for the demo, switch these to the local
         // server on the travel router (Task 8, Step 7) and rebuild the scene.
@@ -65,7 +72,7 @@ namespace FinalProject.Editor
         /// <summary>Builds and saves the scene without prompts (for scripted use).</summary>
         public static void Build()
         {
-            EnableCameraImageSupport();
+            ConfigurePassthroughCameraAccess();
             PlayerSettings.Android.forceInternetPermission = true; // Internet Access = Require, so Quest builds can reach VelNet
             EnsureSettingsAsset();
             var debugMaterial = EnsureDebugMaterial();
@@ -123,9 +130,13 @@ namespace FinalProject.Editor
             var simTagA = CreateSimulatedTag(alignmentObject.transform, "Simulated Tag 0", k_SimTagAPosition);
             var simTagB = CreateSimulatedTag(alignmentObject.transform, "Simulated Tag 1", k_SimTagBPosition);
 
+            // The detector's camera images: Meta Passthrough Camera Access (MR Utility Kit). Disabled here;
+            // the detector turns it on while it looks for the tags and off when alignment stops.
+            var cameraAccess = CreatePassthroughCameraAccess(alignmentObject.transform);
             var detectorSO = new SerializedObject(detector);
-            detectorSO.FindProperty("m_CameraManager").objectReferenceValue = cameraManager;
-            detectorSO.FindProperty("m_Head").objectReferenceValue = camera.transform;
+            detectorSO.FindProperty("m_CameraAccess").objectReferenceValue = cameraAccess;
+            detectorSO.FindProperty("m_TrackingSpace").objectReferenceValue = FindChild(rig, "TrackingSpace");
+            detectorSO.FindProperty("m_MaxDetectionsPerSecond").intValue = k_MaxDetectionsPerSecond;
             detectorSO.ApplyModifiedPropertiesWithoutUndo();
 
             var simulatedSO = new SerializedObject(simulated);
@@ -139,6 +150,7 @@ namespace FinalProject.Editor
             alignerSO.FindProperty("m_Anchor").objectReferenceValue = anchor;
             alignerSO.FindProperty("m_Head").objectReferenceValue = camera.transform;
             alignerSO.FindProperty("m_YawOffsetDegrees").floatValue = k_YawOffsetDegrees;
+            alignerSO.FindProperty("m_SamplesPerTag").intValue = k_SamplesPerTag;
             var sources = alignerSO.FindProperty("m_Sources");
             sources.arraySize = 2;
             sources.GetArrayElementAtIndex(0).objectReferenceValue = detector;
@@ -320,22 +332,70 @@ namespace FinalProject.Editor
             element.FindPropertyRelative("transform").objectReferenceValue = transform;
         }
 
-        /// <summary>Meta OpenXR only grants CPU camera images (and adds the camera permissions to the manifest) with this on.</summary>
-        static void EnableCameraImageSupport()
+        /// <summary>
+        /// The left passthrough camera at 1280x960 (Meta's default size, 4:3). Starts disabled: the
+        /// detector enables it, so the camera only runs while the tags are being looked for.
+        /// </summary>
+        static PassthroughCameraAccess CreatePassthroughCameraAccess(Transform parent)
+        {
+            var cameraObject = new GameObject("Passthrough Camera Access");
+            cameraObject.transform.SetParent(parent, false);
+            var cameraAccess = cameraObject.AddComponent<PassthroughCameraAccess>();
+            cameraAccess.CameraPosition = PassthroughCameraAccess.CameraPositionType.Left;
+            cameraAccess.RequestedResolution = new Vector2Int(1280, 960);
+            cameraAccess.enabled = false;
+            return cameraAccess;
+        }
+
+        static Transform FindChild(GameObject root, string name)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                if (t.name == name)
+                    return t;
+            Debug.LogWarning($"[FinalProjectSceneBuilder] No '{name}' in the rig prefab; it will be looked up at runtime.");
+            return null;
+        }
+
+        /// <summary>
+        /// Camera settings for the AprilTag detector (Task 22):
+        ///   - Meta OpenXR "Camera Image Support" OFF. AR Foundation's CPU images stall after a few
+        ///     seconds on Quest (AImageReader -30001), and with it on Meta OpenXR also opens the same
+        ///     passthrough camera that Passthrough Camera Access uses. The Meta Quest Camera feature
+        ///     itself stays on: ARCameraManager still drives passthrough.
+        ///   - Meta XR project config: Passthrough Camera Access enabled and passthrough supported, so
+        ///     the build gets the HEADSET_CAMERA permission and the camera feature.
+        /// Changes the existing settings objects in place; never regenerates
+        /// OpenXRPackageSettings.asset (that resets every OpenXR feature).
+        /// </summary>
+        static void ConfigurePassthroughCameraAccess()
         {
             var settings = OpenXRSettings.GetSettingsForBuildTargetGroup(BuildTargetGroup.Android);
             var feature = settings != null ? settings.GetFeature<ARCameraFeature>() : null;
             if (feature == null)
             {
-                Debug.LogWarning("[FinalProjectSceneBuilder] Meta Quest Camera feature not found for Android; enable 'Camera Image Support' by hand.");
-                return;
+                Debug.LogWarning("[FinalProjectSceneBuilder] Meta Quest Camera feature not found for Android; turn 'Camera Image Support' off by hand.");
             }
-            if (!feature.enabled || !feature.cameraImageSupportEnabled)
+            else if (!feature.enabled || feature.cameraImageSupportEnabled)
             {
                 feature.enabled = true;
-                feature.cameraImageSupportEnabled = true;
+                feature.cameraImageSupportEnabled = false;
                 EditorUtility.SetDirty(feature);
-                Debug.Log("[FinalProjectSceneBuilder] Enabled Meta Quest Camera 'Camera Image Support' (Android).");
+                Debug.Log("[FinalProjectSceneBuilder] Meta Quest Camera: feature on, 'Camera Image Support' off (Android).");
+            }
+
+            var config = OVRProjectConfig.CachedProjectConfig;
+            if (config == null)
+            {
+                Debug.LogWarning("[FinalProjectSceneBuilder] Meta XR project config not loaded; enable Passthrough Camera Access in it by hand.");
+                return;
+            }
+            if (!config.isPassthroughCameraAccessEnabled || config.insightPassthroughSupport == OVRProjectConfig.FeatureSupport.None)
+            {
+                config.isPassthroughCameraAccessEnabled = true;
+                if (config.insightPassthroughSupport == OVRProjectConfig.FeatureSupport.None)
+                    config.insightPassthroughSupport = OVRProjectConfig.FeatureSupport.Supported;
+                OVRProjectConfig.CommitProjectConfig(config);
+                Debug.Log("[FinalProjectSceneBuilder] Meta XR project config: Passthrough Camera Access enabled.");
             }
         }
 
