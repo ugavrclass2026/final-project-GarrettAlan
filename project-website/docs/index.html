@@ -135,7 +135,9 @@
 
   /* Video */
   .video .frame { aspect-ratio: 16 / 9; max-width: 900px; }
-  .video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .video iframe, .video video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+  .video .frame:has(video) { border: 0; padding: 0; }
+  .video .caption { font-size: 0.9rem; color: var(--soft); margin-top: 0.5rem; }
 
   /* Team */
   .team { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 2.5rem; }
@@ -177,6 +179,7 @@
     <a href="#about">About</a>
     <a href="#how">How it works</a>
     <a href="#photos">Photos</a>
+    <a href="#video">Video</a>
     <a href="#team">Team</a>
     <a href="https://github.com/ugavrclass2026/final-project-GarrettAlan">Code</a>
   </nav>
@@ -365,9 +368,13 @@
   <section id="video" class="video">
     <div class="wrap">
       <h2>Video</h2>
-      <!-- Replace the text below with the YouTube embed, e.g.
-           <iframe src="https://www.youtube.com/embed/VIDEO_ID" title="Table Top video" allowfullscreen></iframe> -->
-      <div class="frame">Our video is on its way.</div>
+      <div class="frame">
+        <video controls playsinline preload="metadata" poster="video/table-top-teaser.jpg">
+          <source src="video/table-top-teaser.mp4" type="video/mp4">
+          Your browser can't play this video. <a href="video/table-top-teaser.mp4">Download it</a>.
+        </video>
+      </div>
+      <p class="caption">Teaser (34 s): what if you were tiny?</p>
     </div>
   </section>
 

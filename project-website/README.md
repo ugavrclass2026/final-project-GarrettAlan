@@ -1,7 +1,7 @@
 # Team GarrettAlan: Final Project
 
-**Website:** https://YOUR-PROJECT.vercel.app  <!-- paste your Vercel link here -->
-**Video:** coming 1 December
+**Website:** https://ugavrclass2026.github.io/final-project-GarrettAlan/
+**Video:** [teaser on the website](https://ugavrclass2026.github.io/final-project-GarrettAlan/#video)
 **Release (APK):** coming soon, see [Releases](https://github.com/ugavrclass2026/final-project-GarrettAlan/releases)
 
 ## Team
@@ -36,4 +36,4 @@ The main choices and why: VR or MR, devices, interaction and locomotion, how peo
 
 ## Website
 
-The project website lives in [`docs/`](docs/) and is deployed with Vercel. To redeploy after changes, run `npx vercel --prod` from the `docs/` folder.
+The project website lives in the repository's top-level [`docs/`](../docs/) folder and is published with GitHub Pages from `main` / `docs` (one-time setup: repository **Settings > Pages > Deploy from a branch > main, /docs**). Every push to `main` that changes `docs/` redeploys it within a minute or two. The teaser video is `docs/video/table-top-teaser.mp4`.
