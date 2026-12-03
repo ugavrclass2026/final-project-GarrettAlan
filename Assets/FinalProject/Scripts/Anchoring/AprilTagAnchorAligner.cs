@@ -86,7 +86,7 @@ namespace FinalProject.Anchoring
         /// <summary>True if the current alignment used simulated (made-up) tag poses rather than camera detections.</summary>
         public bool AlignedToSimulatedTags { get; private set; }
 
-        /// <summary>False when no tag source can run here (for example the Editor over Quest Link, which has no camera images).</summary>
+        /// <summary>False when no tag source can run here (for example the Editor over Quest Link: the camera detector only runs in headset builds).</summary>
         public bool HasSupportedSource { get; private set; }
 
         /// <summary>Averaged tag poses that produced the current alignment.</summary>
@@ -188,7 +188,7 @@ namespace FinalProject.Anchoring
                     simulationSupported |= supported && source.IsSimulation;
                 }
                 if (anySupported != HasSupportedSource && !anySupported)
-                    Debug.LogWarning("[AprilTagAnchorAligner] No tag source can run here any more. Real tag detection needs a headset (Android) build: Quest Link gives no camera images.", this);
+                    Debug.LogWarning("[AprilTagAnchorAligner] No tag source can run here any more. Real tag detection needs a headset (Android) build: the camera detector only runs there.", this);
                 HasSupportedSource = anySupported;
 
                 if (m_CollectedSimulatedSamples && !simulationSupported)
@@ -240,7 +240,7 @@ namespace FinalProject.Anchoring
             HasSupportedSource = anySupported;
             m_CollectedSimulatedSamples = false;
             if (!anySupported)
-                Debug.LogWarning("[AprilTagAnchorAligner] No tag source can run here, so alignment can't complete. Real tag detection needs a headset (Android) build: Quest Link gives no camera images.", this);
+                Debug.LogWarning("[AprilTagAnchorAligner] No tag source can run here, so alignment can't complete. Real tag detection needs a headset (Android) build: the camera detector only runs there.", this);
 
             SetState(AlignmentState.Collecting);
         }

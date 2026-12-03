@@ -263,7 +263,7 @@ namespace FinalProject.Editor
         /// <summary>
         /// Checks the rig prefab has what the rest of the scene needs: an XR Origin with its camera and
         /// floor offset (AR Foundation uses it for session space), ARCameraManager on that camera with a
-        /// transparent background (Unity passthrough and AprilTag camera images), ARAnchorManager
+        /// transparent background (Unity passthrough; AprilTag images come from Passthrough Camera Access), ARAnchorManager
         /// (spatial anchor for the board) and RigInteractionModes (tiny mode turns locomotion on).
         /// Logs every problem; returns false only when the scene can't be wired.
         /// </summary>
@@ -283,7 +283,7 @@ namespace FinalProject.Editor
             if (origin.CameraFloorOffsetObject == null)
                 Debug.LogWarning("[FinalProjectSceneBuilder] Rig XR Origin has no Camera Floor Offset Object; set it to TrackingSpace.");
             if (cameraManager == null)
-                Debug.LogError("[FinalProjectSceneBuilder] Rig camera has no ARCameraManager: no passthrough and no AprilTag camera images.");
+                Debug.LogError("[FinalProjectSceneBuilder] Rig camera has no ARCameraManager: no passthrough.");
             if (camera.clearFlags != CameraClearFlags.SolidColor || camera.backgroundColor.a > 0f)
                 Debug.LogWarning("[FinalProjectSceneBuilder] Rig camera background isn't a solid color with alpha 0; passthrough won't show through.");
             if (anchorManager == null)

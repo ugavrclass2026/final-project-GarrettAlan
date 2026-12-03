@@ -24,7 +24,7 @@ A miniature city sits on a real table, shared by everyone in the room. Players s
 - **Devices:** Meta Quest 3 / 3S, with the Touch controllers.
 - **Install:** download the APK from Releases and sideload it (Meta Quest Developer Hub, SideQuest or `adb install`).
 - **Table setup:** print the two AprilTags (family tagStandard41h12, IDs 0 and 1) 18 cm across, so the inner white square is 10 cm, and put them on opposite corners of the table.
-- **Join a session:** start the app on every headset in the same room. Each one joins the shared session automatically (VelNet, `velnet-server.invalid:5002`), finds the two tags with the passthrough camera and places the city on the table. If the camera can't find the tags, hold the left **Menu** button for 2 s and touch each tag with the right controller tip instead (press **Y** for help).
+- **Join a session:** start the app on every headset in the same room. The first time, allow the camera permission when the headset asks: the app needs it to find the tags. Each one joins the shared session automatically (VelNet, `velnet-server.invalid:5002`), finds the two tags with the passthrough camera and places the city on the table. If the camera can't find the tags, hold the left **Menu** button for 2 s and touch each tag with the right controller tip instead (press **Y** for help).
 - **Controls:**
   - **Lift a roof:** grab it with your hand or a controller; it glides back when you let go.
   - **Shrink:** hold **A** on the right controller, point at a street (the laser turns green), let go.
