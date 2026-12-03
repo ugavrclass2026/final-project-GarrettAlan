@@ -1,7 +1,7 @@
 # Team GarrettAlan: Final Project
 
-**Website:** https://YOUR-GITHUB-NAME.github.io/REPO-NAME/  <!-- public site repo; fill in once it is live -->  
-**Video:** teaser in the Video section of the website  
+**Website:** https://alan-acosta1.github.io/Hide-and-Shrink/  
+**Video:** [teaser on the website](https://alan-acosta1.github.io/Hide-and-Shrink/#video)  
 **Release (APK):** coming soon, see [Releases](https://github.com/ugavrclass2026/final-project-GarrettAlan/releases)
 
 ## Team
@@ -36,4 +36,4 @@ The main choices and why: VR or MR, devices, interaction and locomotion, how peo
 
 ## Website
 
-The project website lives in the repository's top-level [`docs/`](../docs/) folder and is published with GitHub Pages from `main` / `docs` (one-time setup: repository **Settings > Pages > Deploy from a branch > main, /docs**). Every push to `main` that changes `docs/` redeploys it within a minute or two. The teaser video is `docs/video/table-top-teaser.mp4`.
+The project website is this folder (`index.html`, with the teaser video in `video/`). This class repo is private, so the site is published from the separate public repository [alan-acosta1/Hide-and-Shrink](https://github.com/alan-acosta1/Hide-and-Shrink), which holds a copy of these files, with GitHub Pages set to *Deploy from a branch: main, / (root)*. Live at https://alan-acosta1.github.io/Hide-and-Shrink/. To update the site: edit it here, copy `index.html` and `video/` into that repo, commit and push there.
