@@ -28,7 +28,7 @@ PREVIEW_DIR = os.environ.get("MANNEQUIN_PREVIEW_DIR")
 # Body shape (MPFB macro sliders, 0..1). height 0.55 on this male gives about 1.77 m.
 MACROS = {"gender": 1.0, "age": 0.5, "muscle": 0.6, "weight": 0.45, "height": 0.55, "proportions": 0.75}
 TARGET_TRIS = 12000     # Quest budget per giant
-FACE_BULGE = 0.022      # how far the blank face is pushed forward, in meters at 1.855 m height
+FACE_BULGE = 0.010      # how far the blank face is pushed forward, in meters at 1.855 m height
 
 addon_utils.enable("bl_ext.blender_org.mpfb", default_set=True)
 from bl_ext.blender_org.mpfb.services.humanservice import HumanService

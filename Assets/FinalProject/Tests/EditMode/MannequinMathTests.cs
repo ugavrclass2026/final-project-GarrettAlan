@@ -80,5 +80,45 @@ namespace FinalProject.Tests
             var moved = MannequinMath.FollowWithin(stance, new Vector2(0.5f, 0f), 0.3f);
             Assert.That(moved.x, Is.EqualTo(0.2f).Within(1e-5f), "a longer lean drags the hips to the limit");
         }
+
+        [Test]
+        public void StretchyArm_InReach_NormalIk()
+        {
+            var shoulder = new Vector3(0.2f, 1.4f, 0f);
+            var target = shoulder + new Vector3(0.1f, -0.3f, 0.25f);
+            var elbow = MannequinRig.SolveStretchyArm(shoulder, target, k_Upper, k_Lower, Vector3.down, out var wrist, out var stretch);
+            var ikElbow = MannequinMath.SolveElbow(shoulder, target, k_Upper, k_Lower, Vector3.down, out var ikWrist);
+            Assert.AreEqual(1f, stretch);
+            Assert.That(Vector3.Distance(elbow, ikElbow), Is.LessThan(1e-6f));
+            Assert.That(Vector3.Distance(wrist, ikWrist), Is.LessThan(1e-6f));
+        }
+
+        [Test]
+        public void StretchyArm_TooFar_StretchesToReachExactly()
+        {
+            var shoulder = new Vector3(0.2f, 1.4f, 0f);
+            var target = shoulder + new Vector3(0.6f, 0.2f, 0.5f); // about 0.8 m, beyond 0.55 m of arm
+            var elbow = MannequinRig.SolveStretchyArm(shoulder, target, k_Upper, k_Lower, Vector3.down, out var wrist, out var stretch);
+            var reach = Vector3.Distance(shoulder, target);
+            Assert.That(Vector3.Distance(wrist, target), Is.LessThan(1e-6f), "hand exactly on target");
+            Assert.AreEqual(reach / (k_Upper + k_Lower), stretch, 1e-5f);
+            Assert.AreEqual(k_Upper * stretch, Vector3.Distance(shoulder, elbow), 1e-5f, "upper arm stretched by the same factor");
+            Assert.AreEqual(k_Lower * stretch, Vector3.Distance(elbow, wrist), 1e-5f, "lower arm stretched by the same factor");
+        }
+
+        [Test]
+        public void StretchyArm_NoJumpAtFullReach()
+        {
+            var shoulder = Vector3.zero;
+            var dir = new Vector3(0.3f, -0.5f, 0.8f).normalized;
+            var full = k_Upper + k_Lower;
+            var inside = MannequinRig.SolveStretchyArm(shoulder, dir * (full - 1e-4f), k_Upper, k_Lower, Vector3.down, out var w1, out var s1);
+            var outside = MannequinRig.SolveStretchyArm(shoulder, dir * (full + 1e-4f), k_Upper, k_Lower, Vector3.down, out var w2, out var s2);
+            // Plain IK this close to straight still bends the elbow a few mm (SolveElbow keeps a 0.01%
+            // margin), so the elbow moves under 6 mm as the stretch takes over: invisible on a 55 cm arm.
+            Assert.That(Vector3.Distance(inside, outside), Is.LessThan(6e-3f));
+            Assert.That(Vector3.Distance(w1, w2), Is.LessThan(1e-3f));
+            Assert.AreEqual(s1, s2, 1e-3f);
+        }
     }
 }

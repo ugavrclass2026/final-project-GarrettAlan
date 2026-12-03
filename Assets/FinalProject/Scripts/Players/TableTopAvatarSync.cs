@@ -18,6 +18,8 @@ namespace FinalProject.Players
     /// held, the controller-driven hand. The mitten pose is built from hand joints: centered on the
     /// middle-finger knuckle, +Z from the wrist toward the fingers, +Y out of the back of the hand.
     /// Grip is the index pinch strength (the SDK drives it from the controller in controller mode).
+    /// Finger curls (for the giant mannequin) come from the hand joints, or from the controller's
+    /// trigger, grip and thumb sensors while a controller is held.
     /// </summary>
     public sealed class TableTopAvatarSync : SyncState
     {
@@ -91,6 +93,8 @@ namespace FinalProject.Players
             var head = m_Head != null ? new Pose(m_Head.position, m_Head.rotation) : Pose.identity;
             var leftTracked = TryGetMittenPose(m_LeftHand, out var left);
             var rightTracked = TryGetMittenPose(m_RightHand, out var right);
+            var leftCurls = leftTracked ? GetCurls(m_LeftHand, left, OVRInput.Handedness.LeftHanded) : default;
+            var rightCurls = rightTracked ? GetCurls(m_RightHand, right, OVRInput.Handedness.RightHanded) : default;
 
             return new AvatarState
             {
@@ -105,6 +109,8 @@ namespace FinalProject.Players
                 RightTracked = rightTracked,
                 LeftGrip = leftTracked ? Mathf.Clamp01(m_LeftHand.GetFingerPinchStrength(HandFinger.Index)) : 0f,
                 RightGrip = rightTracked ? Mathf.Clamp01(m_RightHand.GetFingerPinchStrength(HandFinger.Index)) : 0f,
+                LeftCurls = leftCurls,
+                RightCurls = rightCurls,
                 ColorIndex = (byte)(Mathf.Max(0, UserId) % TableTopAvatarView.PaletteSize),
             };
         }
@@ -155,6 +161,52 @@ namespace FinalProject.Players
                 return false;
             pose = new Pose(middle.position, Quaternion.LookRotation(forward.normalized, back.normalized));
             return true;
+        }
+
+        /// <summary>
+        /// Per-finger curls (Task 21 Step 3c). Holding a Touch controller: from its trigger, grip and
+        /// thumb touch sensors, since the controller-driven hand's joints aren't a reliable copy of
+        /// the real fingers. Bare hands: measured from the tracked joints, using the mitten frame's
+        /// back-of-hand direction for the curl axis.
+        /// </summary>
+        static HandCurls GetCurls(IHand hand, Pose worldMitten, OVRInput.Handedness side)
+        {
+            var controller = OVRInput.GetActiveControllerForHand(side);
+            if (controller == OVRInput.Controller.LTouch || controller == OVRInput.Controller.RTouch)
+            {
+                var thumbDown = OVRInput.Get(OVRInput.NearTouch.PrimaryThumbButtons, controller) ||
+                                OVRInput.Get(OVRInput.Touch.PrimaryThumbRest, controller) ||
+                                OVRInput.Get(OVRInput.Touch.PrimaryThumbstick, controller);
+                return HandCurls.FromController(
+                    OVRInput.Get(OVRInput.Axis1D.PrimaryIndexTrigger, controller),
+                    OVRInput.Get(OVRInput.NearTouch.PrimaryIndexTrigger, controller),
+                    OVRInput.Get(OVRInput.Axis1D.PrimaryHandTrigger, controller),
+                    thumbDown);
+            }
+
+            if (!hand.GetJointPose(HandJointId.HandWristRoot, out var wrist))
+                return default;
+            var back = worldMitten.rotation * Vector3.up;
+            var forward = worldMitten.rotation * Vector3.forward;
+            var curlAxis = Vector3.Cross(back, forward); // as in MannequinRig: toward the palm is positive
+
+            float Finger(HandJointId knuckle, HandJointId middle, HandJointId end, HandJointId tip) =>
+                hand.GetJointPose(knuckle, out var a) && hand.GetJointPose(middle, out var b) &&
+                hand.GetJointPose(end, out var c) && hand.GetJointPose(tip, out var d)
+                    ? HandCurls.FingerCurl(wrist.position, a.position, b.position, c.position, d.position, curlAxis)
+                    : 0f;
+
+            var curls = new HandCurls
+            {
+                Index = Finger(HandJointId.HandIndex1, HandJointId.HandIndex2, HandJointId.HandIndex3, HandJointId.HandIndexTip),
+                Middle = Finger(HandJointId.HandMiddle1, HandJointId.HandMiddle2, HandJointId.HandMiddle3, HandJointId.HandMiddleTip),
+                Ring = Finger(HandJointId.HandRing1, HandJointId.HandRing2, HandJointId.HandRing3, HandJointId.HandRingTip),
+                Pinky = Finger(HandJointId.HandPinky1, HandJointId.HandPinky2, HandJointId.HandPinky3, HandJointId.HandPinkyTip),
+            };
+            if (hand.GetJointPose(HandJointId.HandThumb1, out var t1) && hand.GetJointPose(HandJointId.HandThumb2, out var t2) &&
+                hand.GetJointPose(HandJointId.HandThumb3, out var t3) && hand.GetJointPose(HandJointId.HandThumbTip, out var t4))
+                curls.Thumb = HandCurls.ThumbCurl(t1.position, t2.position, t3.position, t4.position);
+            return curls;
         }
 
         protected override void SendState(NetworkWriter networkWriter) => AvatarStateCodec.Write(networkWriter, State);

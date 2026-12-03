@@ -27,6 +27,10 @@ namespace FinalProject.Players
         public float LeftGrip;
         public float RightGrip;
 
+        /// <summary>Per-finger curl of each hand (Task 21 Step 3c), for the giant mannequin's fingers.</summary>
+        public HandCurls LeftCurls;
+        public HandCurls RightCurls;
+
         /// <summary>Index into the avatar color palette.</summary>
         public byte ColorIndex;
 
@@ -39,7 +43,7 @@ namespace FinalProject.Players
             mode == PlayerMode.Giant ? 1f : 1f / scale;
     }
 
-    /// <summary>Wire format for <see cref="AvatarState"/>: fields in declaration order, 97 bytes.</summary>
+    /// <summary>Wire format for <see cref="AvatarState"/>: fields in declaration order, 107 bytes (curls are one byte per finger).</summary>
     public static class AvatarStateCodec
     {
         public static void Write(NetworkWriter writer, in AvatarState state)
@@ -53,6 +57,8 @@ namespace FinalProject.Players
             writer.Write(state.RightTracked);
             writer.Write(state.LeftGrip);
             writer.Write(state.RightGrip);
+            WriteCurls(writer, state.LeftCurls);
+            WriteCurls(writer, state.RightCurls);
             writer.Write(state.ColorIndex);
         }
 
@@ -67,6 +73,8 @@ namespace FinalProject.Players
             RightTracked = reader.ReadBool(),
             LeftGrip = reader.ReadSingle(),
             RightGrip = reader.ReadSingle(),
+            LeftCurls = ReadCurls(reader),
+            RightCurls = ReadCurls(reader),
             ColorIndex = reader.ReadByte(),
         };
 
@@ -74,6 +82,20 @@ namespace FinalProject.Players
         {
             writer.Write(pose.position);
             writer.Write(pose.rotation);
+        }
+
+        static void WriteCurls(NetworkWriter writer, HandCurls curls)
+        {
+            for (var i = 0; i < HandCurls.FingerCount; i++)
+                writer.Write(HandCurls.ToByte(curls[i]));
+        }
+
+        static HandCurls ReadCurls(NetworkReader reader)
+        {
+            var curls = new HandCurls();
+            for (var i = 0; i < HandCurls.FingerCount; i++)
+                curls[i] = HandCurls.FromByte(reader.ReadByte());
+            return curls;
         }
 
         static Pose ReadPose(NetworkReader reader) => new Pose(reader.ReadVector3(), reader.ReadQuaternion());

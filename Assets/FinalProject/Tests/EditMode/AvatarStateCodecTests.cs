@@ -27,6 +27,8 @@ namespace FinalProject.Tests
                 RightTracked = false,
                 LeftGrip = 0.25f,
                 RightGrip = 0.875f,
+                LeftCurls = new HandCurls { Thumb = 0f, Index = 0.2f, Middle = 0.5f, Ring = 0.9f, Pinky = 1f },
+                RightCurls = HandCurls.Uniform(0.35f),
                 ColorIndex = 4,
             };
 
@@ -43,7 +45,20 @@ namespace FinalProject.Tests
             Assert.AreEqual(state.RightTracked, read.RightTracked);
             Assert.AreEqual(state.LeftGrip, read.LeftGrip);
             Assert.AreEqual(state.RightGrip, read.RightGrip);
+            for (var i = 0; i < HandCurls.FingerCount; i++)
+            {
+                Assert.AreEqual(state.LeftCurls[i], read.LeftCurls[i], 0.5f / 255f + 1e-6f, "left curl " + i);
+                Assert.AreEqual(state.RightCurls[i], read.RightCurls[i], 0.5f / 255f + 1e-6f, "right curl " + i);
+            }
             Assert.AreEqual(state.ColorIndex, read.ColorIndex);
+        }
+
+        [Test]
+        public void WireSize_Is107Bytes()
+        {
+            var writer = new NetworkWriter();
+            AvatarStateCodec.Write(writer, new AvatarState());
+            Assert.AreEqual(107, writer.ToArray().Length);
         }
 
         [Test]

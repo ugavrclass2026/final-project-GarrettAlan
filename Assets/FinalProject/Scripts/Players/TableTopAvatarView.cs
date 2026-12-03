@@ -60,6 +60,7 @@ namespace FinalProject.Players
         Vector3 m_HeadBaseScale, m_BodyBaseScale, m_LeftHandBaseScale, m_RightHandBaseScale;
         Pose m_ShownHead, m_ShownLeft, m_ShownRight;
         float m_ShownLeftGrip, m_ShownRightGrip;
+        HandCurls m_ShownLeftCurls, m_ShownRightCurls;
         MaterialPropertyBlock m_Block;
         int m_AppliedColor = -1;
 
@@ -116,6 +117,8 @@ namespace FinalProject.Players
             m_ShownRight = Lerp(m_ShownRight, state.RightHand, t);
             m_ShownLeftGrip = Mathf.Lerp(m_ShownLeftGrip, state.LeftGrip, t);
             m_ShownRightGrip = Mathf.Lerp(m_ShownRightGrip, state.RightGrip, t);
+            m_ShownLeftCurls = HandCurls.Lerp(m_ShownLeftCurls, state.LeftCurls, t);
+            m_ShownRightCurls = HandCurls.Lerp(m_ShownRightCurls, state.RightCurls, t);
 
             var size = AvatarState.AvatarScale(state.Mode, TableTopSettings.Instance.Scale);
 
@@ -134,8 +137,8 @@ namespace FinalProject.Players
             {
                 if (snap)
                     m_Mannequin.ResetPose();
-                m_Mannequin.Apply(m_ShownHead, state.LeftTracked, m_ShownLeft, m_ShownLeftGrip,
-                    state.RightTracked, m_ShownRight, m_ShownRightGrip);
+                m_Mannequin.Apply(m_ShownHead, state.LeftTracked, m_ShownLeft, m_ShownLeftCurls,
+                    state.RightTracked, m_ShownRight, m_ShownRightCurls);
                 PlaceHand(m_LeftHand, m_ShownLeft, false, 0f, m_LeftHandBaseScale, size);
                 PlaceHand(m_RightHand, m_ShownRight, false, 0f, m_RightHandBaseScale, size);
                 if (m_Body.gameObject.activeSelf)
