@@ -1,7 +1,7 @@
 # Team GarrettAlan: Final Project
 
-**Website:** https://ugavrclass2026.github.io/final-project-GarrettAlan/
-**Video:** [teaser on the website](https://ugavrclass2026.github.io/final-project-GarrettAlan/#video)
+**Website:** https://YOUR-GITHUB-NAME.github.io/REPO-NAME/  <!-- public site repo; fill in once it is live -->  
+**Video:** teaser in the Video section of the website  
 **Release (APK):** coming soon, see [Releases](https://github.com/ugavrclass2026/final-project-GarrettAlan/releases)
 
 ## Team
