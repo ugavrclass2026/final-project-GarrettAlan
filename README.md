@@ -6,6 +6,10 @@
 **Video:** [teaser on the website](https://alan-acosta1.github.io/Hide-and-Shrink/#video)  
 **Release (APK):** coming soon, see [Releases](https://github.com/ugavrclass2026/final-project-GarrettAlan/releases)
 
+[![Watch the teaser (34 s)](project-website/video/table-top-teaser.jpg)](https://alan-acosta1.github.io/Hide-and-Shrink/#video)
+
+*Click the picture to watch the teaser on our website.*
+
 ## Team
 
 - **Garrett**: role in the project
