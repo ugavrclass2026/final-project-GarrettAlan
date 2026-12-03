@@ -1,0 +1,60 @@
+{
+  "style": {
+    "accent1": "#8C59FF",
+    "accent2": "#FFE61A",
+    "overlayShade": false
+  },
+  "cards": [
+    {
+      "type": "line",
+      "file": "01-city",
+      "overlay": true,
+      "text": "STAND OVER A MINIATURE CITY."
+    },
+    {
+      "type": "line",
+      "file": "02-street",
+      "overlay": false,
+      "text": "PICK A STREET..."
+    },
+    {
+      "type": "line",
+      "file": "03-shrink",
+      "overlay": false,
+      "text": "AND {SHRINK}!"
+    },
+    {
+      "type": "line",
+      "file": "04-friends",
+      "overlay": false,
+      "text": "NOW YOUR FRIENDS ARE [GIANTS]."
+    },
+    {
+      "type": "line",
+      "file": "05-tiny",
+      "overlay": false,
+      "text": "WHAT IF YOU WERE {TINY}?"
+    },
+    {
+      "type": "line",
+      "file": "06-hide",
+      "overlay": true,
+      "text": "HIDE FROM THE [GIANTS]."
+    },
+    {
+      "type": "line",
+      "file": "07-giants",
+      "overlay": true,
+      "text": "DONT LET THE [GIANTS] FIND YOU."
+    },
+    {
+      "type": "end",
+      "file": "08-end",
+      "overlay": false,
+      "title": "[HIDE] AND {SHRINK}",
+      "tagline": "A tiny game of hide and seek.",
+      "cta": "",
+      "details": "Public demo · Tue 8 Dec · MLC 368"
+    }
+  ]
+}

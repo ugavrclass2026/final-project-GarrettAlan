@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Table Top Ad Cards</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Outfit:wght@400;500;600;700&display=block" rel="stylesheet">
+<style>
+  :root { --bg: #121316; --panel: #1b1d22; --line: #2c2f37; --text: #e9eaee; --dim: #9a9eab; --pick: #8C59FF; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 'Outfit', system-ui, sans-serif; padding: 24px 16px 80px; }
+  .wrap { max-width: 1400px; margin: 0 auto; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  p { margin: 0 0 8px; color: var(--dim); max-width: 90ch; }
+  code { background: #262932; padding: 1px 5px; border-radius: 4px; color: var(--text); }
+  .bar { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 12px 0; margin: 12px 0 8px; border-bottom: 1px solid var(--line);
+         display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+  button { font: inherit; font-weight: 600; color: var(--text); background: #2a2d36; border: 1px solid #3a3e49; border-radius: 7px; padding: 7px 14px; cursor: pointer; }
+  button:hover { background: #343844; }
+  button.primary { background: var(--pick); border-color: var(--pick); color: #fff; }
+  button.icon { padding: 4px 9px; font-weight: 500; }
+  .status { color: var(--dim); font-size: 14px; }
+  label.inline { display: inline-flex; gap: 6px; align-items: center; color: var(--dim); font-size: 14px; }
+  input[type=color] { width: 34px; height: 26px; border: 0; padding: 0; background: none; cursor: pointer; }
+
+  .card { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 18px; background: var(--panel); border: 1px solid var(--line);
+          border-radius: 10px; padding: 14px; margin-top: 14px; }
+  @media (max-width: 900px) { .card { grid-template-columns: 1fr; } }
+  .fields { display: flex; flex-direction: column; gap: 9px; }
+  .fields .head { display: flex; gap: 6px; align-items: center; }
+  .fields .head strong { flex: 1; }
+  .fields label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--dim); }
+  .fields label.inline { flex-direction: row; font-size: 14px; }
+  .fields input[type=text], .fields textarea { font: 15px 'Outfit', sans-serif; color: var(--text); background: #111216; border: 1px solid #353944;
+          border-radius: 6px; padding: 7px 9px; width: 100%; }
+  .fields textarea { resize: vertical; min-height: 58px; }
+  .previews { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: start; }
+  @media (max-width: 1200px) { .previews { grid-template-columns: 1fr; } }
+  .previews figure { margin: 0; }
+  .previews canvas { width: 100%; height: auto; display: block; border-radius: 6px; }
+  .previews canvas.overlay {
+    background: linear-gradient(160deg, #6d7a86, #3f4a40 60%, #2b2f28);  /* stand-in for footage */
+  }
+  .previews figcaption { font-size: 12px; color: var(--dim); margin-top: 4px; }
+  .previews .off { display: grid; place-items: center; aspect-ratio: 16/9; border: 1px dashed #3a3e49; border-radius: 6px; color: var(--dim); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Table Top · ad cards</h1>
+  <p>Edit the text and the previews update. Put a word in <code>{curly braces}</code> for the first accent color (TINY) or
+     <code>[square brackets]</code> for the second (GIANTS). Each card exports as a 1920×1080 PNG, and the bottom-right overlay version
+     is a transparent PNG to lay over footage.</p>
+  <p id="modeNote"></p>
+
+  <div class="bar">
+    <button class="primary" id="export">Export PNGs</button>
+    <button id="addLine">+ Line card</button>
+    <button id="addEnd">+ End card</button>
+    <label class="inline">{accent} <input type="color" id="accent1"></label>
+    <label class="inline">[accent] <input type="color" id="accent2"></label>
+    <label class="inline"><input type="checkbox" id="overlayShade"> Soft dark corner behind overlay text</label>
+    <button id="download" hidden>Download cards.json</button>
+    <span class="status" id="status"></span>
+  </div>
+
+  <div id="cards"></div>
+</div>
+
+<script>
+// Used only when the page is opened as a file (no serve.py), or if cards.json can't be read.
+const DEFAULTS = {
+  style: { accent1: '#8C59FF', accent2: '#FFE61A', overlayShade: false },
+  cards: [
+    { type: 'line', file: '01-gather', overlay: true, text: 'GATHER AROUND A TABLE.' },
+    { type: 'line', file: '03-city', overlay: true, text: 'THERE’S A CITY ON IT.' },
+    { type: 'line', file: '05-tiny', overlay: true, text: 'WHAT IF YOU WERE {TINY}?' },
+    { type: 'line', file: '07-friends', overlay: true, text: 'YOUR FRIENDS ARE STILL UP THERE.' },
+    { type: 'line', file: '07b-giants', overlay: true, text: 'AND THEY’RE [GIANTS].' },
+    { type: 'end', file: '09-end', overlay: true, title: 'TABLE TOP', tagline: 'A tiny city on a real table.', cta: '',
+      details: 'Public demo · Tue 8 Dec · MLC 368' },
+  ],
+};
+
+const W = 1920, H = 1080;
+const TITLE_FONT = "'Lilita One'", BODY_FONT = "'Outfit'";
+const SERVED = location.protocol.startsWith('http');
+const STORE_KEY = 'tabletop-ad-cards';
+let doc;
+let images;
+
+// ---------- background art (dusk skyline, same seed every time) ----------
+function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+
+function skylineSvg() {
+  const r = rng(5), SW = 1600, SH = 900;
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SW} ${SH}" width="${SW}" height="${SH}">
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0f0d29"/><stop offset=".5" stop-color="#33205a"/>
+      <stop offset=".8" stop-color="#a5405e"/><stop offset="1" stop-color="#ef8a4a"/></linearGradient></defs>
+    <rect width="${SW}" height="${SH}" fill="url(#sky)"/>`;
+  for (let i = 0; i < 70; i++) s += `<circle cx="${r() * SW}" cy="${r() * SH * 0.45}" r="${0.8 + r() * 1.4}" fill="#fff" opacity="${0.25 + r() * 0.5}"/>`;
+  let x = -20;
+  while (x < SW) { const w = 45 + r() * 90, h = 130 + r() * 230; s += `<rect x="${x}" y="${SH - h}" width="${w}" height="${h}" fill="#3a2350"/>`; x += w - 4; }
+  x = -30;
+  while (x < SW) {
+    const w = 70 + r() * 120, h = 150 + r() * 230;
+    s += `<rect x="${x}" y="${SH - h}" width="${w}" height="${h}" fill="#0d0a19"/>`;
+    if (r() < 0.3) s += `<rect x="${x + w * 0.45}" y="${SH - h - 34}" width="3" height="34" fill="#0d0a19"/>`;
+    for (let wx = x + 12; wx < x + w - 14; wx += 20) for (let wy = SH - h + 16; wy < SH - 10; wy += 26)
+      if (r() < 0.17) s += `<rect x="${wx}" y="${wy}" width="9" height="13" fill="#ffcf6a" opacity="${0.55 + r() * 0.4}"/>`;
+    x += w + 6 + r() * 10;
+  }
+  return s + '</svg>';
+}
+
+const noiseSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="240" height="240" filter="url(#n)"/></svg>`;
+
+function loadImage(svg) {
+  return new Promise((ok, fail) => {
+    const img = new Image();
+    img.onload = () => ok(img); img.onerror = fail;
+    img.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
+  });
+}
+
+// ---------- text layout ----------
+// "WHAT IF YOU WERE {TINY}?" -> words, each a list of colored runs (so "{TINY}?" stays one word).
+function parseWords(text, style) {
+  const runs = [];
+  const re = /\{([^}]*)\}|\[([^\]]*)\]|([^{[]+)/g;
+  let m;
+  while ((m = re.exec(text))) {
+    if (m[1] !== undefined) runs.push({ t: m[1], color: style.accent1 });
+    else if (m[2] !== undefined) runs.push({ t: m[2], color: style.accent2 });
+    else runs.push({ t: m[3], color: null });
+  }
+  const words = [[]];
+  for (const run of runs) for (const part of run.t.split(/(\s+)/)) {
+    if (!part) continue;
+    if (/^\s+$/.test(part)) { if (words[words.length - 1].length) words.push([]); }
+    else words[words.length - 1].push({ t: part, color: run.color });
+  }
+  return words.filter(w => w.length);
+}
+
+const wordWidth = (ctx, word) => word.reduce((sum, run) => sum + ctx.measureText(run.t).width, 0);
+
+function greedy(ctx, words, maxW, space) {
+  const lines = []; let line = [], width = 0;
+  for (const word of words) {
+    const ww = wordWidth(ctx, word);
+    if (line.length && width + space + ww > maxW) { lines.push(line); line = [word]; width = ww; }
+    else { width += (line.length ? space : 0) + ww; line.push(word); }
+  }
+  if (line.length) lines.push(line);
+  return lines;
+}
+
+// Same number of lines as a greedy wrap, but with the lines as even as possible (like CSS text-wrap: balance).
+function balancedLines(ctx, words, maxW) {
+  const space = ctx.measureText(' ').width;
+  const count = greedy(ctx, words, maxW, space).length;
+  let lo = Math.max(...words.map(w => wordWidth(ctx, w))), hi = maxW;
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    if (greedy(ctx, words, mid, space).length <= count) hi = mid; else lo = mid;
+  }
+  return { lines: greedy(ctx, words, hi, space), space };
+}
+
+function drawWords(ctx, line, space, x, y, align) {
+  const total = line.reduce((s, w) => s + wordWidth(ctx, w), 0) + space * (line.length - 1);
+  let cx = align === 'center' ? x - total / 2 : align === 'right' ? x - total : x;
+  const base = ctx.fillStyle;
+  line.forEach((word, i) => {
+    if (i) cx += space;
+    for (const run of word) {
+      ctx.fillStyle = run.color || base;
+      ctx.fillText(run.t, cx, y);
+      cx += ctx.measureText(run.t).width;
+    }
+  });
+  ctx.fillStyle = base;
+}
+
+function setFont(ctx, family, weight, size, spacingEm) {
+  ctx.font = `${weight} ${size}px ${family}, sans-serif`;
+  ctx.letterSpacing = `${(size * spacingEm).toFixed(2)}px`;
+}
+
+// A block is a list of items {text, family, weight, size, spacing, lineHeight, gap, color, alpha, maxW, upper}.
+// Lays them out stacked and returns the lines with their sizes so they can be drawn centered or anchored bottom-right.
+function layoutBlock(ctx, items, style) {
+  const out = [];
+  for (const it of items) {
+    if (!it.text || !it.text.trim()) continue;
+    setFont(ctx, it.family, it.weight, it.size, it.spacing);
+    const words = parseWords(it.upper ? it.text.toUpperCase() : it.text, style);
+    const { lines, space } = balancedLines(ctx, words, it.maxW);
+    lines.forEach((line, i) => out.push({ it, line, space, gap: i === 0 && out.length ? it.gap : 0, h: it.size * it.lineHeight }));
+  }
+  return out;
+}
+
+function drawBlock(ctx, laid, x, top, align) {
+  let y = top;
+  for (const l of laid) {
+    y += l.gap;
+    setFont(ctx, l.it.family, l.it.weight, l.it.size, l.it.spacing);
+    ctx.globalAlpha = l.it.alpha ?? 1;
+    ctx.fillStyle = l.it.color || '#fff';
+    drawWords(ctx, l.line, l.space, x, y + l.h / 2, align);
+    y += l.h;
+  }
+  ctx.globalAlpha = 1;
+}
+
+const blockHeight = laid => laid.reduce((s, l) => s + l.gap + l.h, 0);
+
+// ---------- card content (sizes copied from the picker page, at 1920 px wide) ----------
+function cardItems(card, style, scale, maxW) {
+  if (card.type === 'end') return [
+    { text: card.title, family: TITLE_FONT, weight: 400, size: 237 * scale, spacing: 0.015, lineHeight: 1, gap: 0, maxW },
+    { text: card.tagline, family: BODY_FONT, weight: 500, size: 60 * scale, spacing: 0, lineHeight: 1.3, gap: 27 * scale, maxW },
+    { text: card.cta, family: TITLE_FONT, weight: 400, size: 67 * scale, spacing: 0.015, lineHeight: 1.2, gap: 65 * scale, color: style.accent1, maxW },
+    { text: card.details, family: BODY_FONT, weight: 600, size: 36 * scale, spacing: 0.2, lineHeight: 1.3, gap: 25 * scale, alpha: 0.82, upper: true, maxW },
+  ];
+  return [{ text: card.text, family: TITLE_FONT, weight: 400, size: 127 * scale, spacing: 0.015, lineHeight: 1.08, gap: 0, maxW }];
+}
+
+function renderFull(canvas, card, style) {
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+  ctx.drawImage(images.sky, 0, 0, W, H);
+  const shade = ctx.createLinearGradient(0, 0, 0, H * 0.55);
+  shade.addColorStop(0, 'rgba(0,0,0,.2)'); shade.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = shade; ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = 0.28;
+  ctx.fillStyle = ctx.createPattern(images.noise, 'repeat'); ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+
+  ctx.save();
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 5;
+  const laid = layoutBlock(ctx, cardItems(card, style, 1, W * 0.82), style);
+  drawBlock(ctx, laid, W / 2, (H - blockHeight(laid)) / 2, 'center');
+  ctx.restore();
+}
+
+function renderOverlay(canvas, card, style) {
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+  const right = W - 96, bottom = H - 84;
+  if (style.overlayShade) {
+    const g = ctx.createRadialGradient(W, H, 0, W, H, W * 0.55);
+    g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  ctx.save();
+  ctx.textBaseline = 'middle';
+  const scale = card.type === 'end' ? 0.5 : 0.6;
+  const laid = layoutBlock(ctx, cardItems(card, style, scale, W * 0.5), style);
+  const top = bottom - blockHeight(laid);
+  // Two passes: a wide soft shadow, then a tight one, so white text reads on bright footage too.
+  ctx.shadowColor = 'rgba(0,0,0,.75)'; ctx.shadowBlur = 28; ctx.shadowOffsetY = 4;
+  drawBlock(ctx, laid, right, top, 'right');
+  ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+  drawBlock(ctx, laid, right, top, 'right');
+  ctx.restore();
+}
+
+// ---------- editor UI ----------
+const $ = id => document.getElementById(id);
+const status = msg => { $('status').textContent = msg; };
+
+function makeCanvas(cls) { const c = document.createElement('canvas'); c.width = W; c.height = H; if (cls) c.className = cls; return c; }
+
+function field(labelText, value, multiline, onInput) {
+  const label = document.createElement('label');
+  label.textContent = labelText;
+  const input = document.createElement(multiline ? 'textarea' : 'input');
+  if (!multiline) input.type = 'text';
+  input.value = value ?? '';
+  input.oninput = () => onInput(input.value);
+  label.append(input);
+  return label;
+}
+
+function buildCards() {
+  const host = $('cards');
+  host.replaceChildren();
+  doc.cards.forEach((card, index) => {
+    const row = document.createElement('section');
+    row.className = 'card';
+    const fields = document.createElement('div');
+    fields.className = 'fields';
+    const head = document.createElement('div');
+    head.className = 'head';
+    head.innerHTML = `<strong>${card.type === 'end' ? 'End card' : 'Line card'} ${index + 1}</strong>`;
+    for (const [txt, title, fn] of [
+      ['↑', 'Move up', () => move(index, -1)], ['↓', 'Move down', () => move(index, 1)], ['✕', 'Delete', () => remove(index)]]) {
+      const b = document.createElement('button'); b.className = 'icon'; b.textContent = txt; b.title = title; b.onclick = fn; head.append(b);
+    }
+    fields.append(head);
+
+    const previews = document.createElement('div');
+    previews.className = 'previews';
+    const full = makeCanvas();
+    const over = makeCanvas('overlay');
+    const fullFig = document.createElement('figure');
+    fullFig.append(full);
+    fullFig.insertAdjacentHTML('beforeend', `<figcaption>${card.file}.png</figcaption>`);
+    const overFig = document.createElement('figure');
+    previews.append(fullFig, overFig);
+
+    const redraw = () => {
+      renderFull(full, card, doc.style);
+      overFig.replaceChildren();
+      if (card.overlay) {
+        renderOverlay(over, card, doc.style);
+        overFig.append(over);
+        overFig.insertAdjacentHTML('beforeend', `<figcaption>${card.file}-overlay.png (transparent; gray stands in for footage)</figcaption>`);
+      } else {
+        overFig.innerHTML = '<div class="off">No overlay version</div>';
+      }
+      fullFig.querySelector('figcaption').textContent = `${card.file}.png`;
+    };
+    const edit = (key) => (value) => { card[key] = value; redraw(); changed(); };
+
+    if (card.type === 'end') {
+      fields.append(field('Title', card.title, false, edit('title')), field('Tagline', card.tagline, false, edit('tagline')),
+        field('Call to action (leave empty to hide)', card.cta, false, edit('cta')), field('Details', card.details, false, edit('details')));
+    } else {
+      fields.append(field('Text', card.text, true, edit('text')));
+    }
+    fields.append(field('File name (no .png)', card.file, false, v => { card.file = v.replace(/[^A-Za-z0-9._-]/g, '-'); redraw(); changed(); }));
+    const ov = document.createElement('label');
+    ov.className = 'inline';
+    ov.innerHTML = '<input type="checkbox"> Also export a bottom-right overlay';
+    ov.querySelector('input').checked = !!card.overlay;
+    ov.querySelector('input').onchange = e => { card.overlay = e.target.checked; redraw(); changed(); };
+    fields.append(ov);
+
+    row.append(fields, previews);
+    host.append(row);
+    row.redraw = redraw;
+    redraw();
+  });
+}
+
+const redrawAll = () => [...$('cards').children].forEach(row => row.redraw());
+function move(i, d) { const j = i + d; if (j < 0 || j >= doc.cards.length) return; [doc.cards[i], doc.cards[j]] = [doc.cards[j], doc.cards[i]]; buildCards(); changed(); }
+function remove(i) { if (!confirm('Delete this card?')) return; doc.cards.splice(i, 1); buildCards(); changed(); }
+
+let saveTimer;
+function changed() {
+  status('Saving…');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(save, 500);
+}
+
+async function save() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(doc)); } catch {}
+  if (!SERVED) { status('Saved in this browser only. Use “Download cards.json” to keep it.'); return; }
+  try {
+    const r = await fetch('api/cards', { method: 'POST', body: JSON.stringify(doc) });
+    status(r.ok ? 'Saved to cards.json' : `Save failed (${r.status})`);
+  } catch (e) { status('Save failed: is serve.py still running?'); }
+}
+
+async function load() {
+  if (SERVED) {
+    try { const r = await fetch('cards.json', { cache: 'no-store' }); if (r.ok) return await r.json(); } catch {}
+  } else {
+    try { const s = localStorage.getItem(STORE_KEY); if (s) return JSON.parse(s); } catch {}
+  }
+  return structuredClone(DEFAULTS);
+}
+
+const toBlob = canvas => new Promise(ok => canvas.toBlob(ok, 'image/png'));
+
+async function exportAll() {
+  const jobs = [];
+  for (const card of doc.cards) {
+    const full = makeCanvas(); renderFull(full, card, doc.style); jobs.push([`${card.file}.png`, full]);
+    if (card.overlay) { const over = makeCanvas(); renderOverlay(over, card, doc.style); jobs.push([`${card.file}-overlay.png`, over]); }
+  }
+  status(`Exporting ${jobs.length} PNGs…`);
+  if (SERVED) {
+    try {
+      await fetch('api/clear-png', { method: 'POST' });
+      for (const [name, canvas] of jobs) {
+        const r = await fetch(`api/png?name=${encodeURIComponent(name)}`, { method: 'POST', body: await toBlob(canvas) });
+        if (!r.ok) throw new Error(`${name}: ${r.status}`);
+      }
+      status(`Exported ${jobs.length} PNGs to project-website/ad-video/png/`);
+    } catch (e) { status(`Export failed: ${e.message}`); }
+  } else {
+    for (const [name, canvas] of jobs) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(await toBlob(canvas)); a.download = name; a.click();
+      await new Promise(r => setTimeout(r, 250));
+    }
+    status(`Downloaded ${jobs.length} PNGs`);
+  }
+}
+
+async function start() {
+  status('Loading fonts…');
+  await Promise.all([
+    document.fonts.load(`400 100px ${TITLE_FONT}`), document.fonts.load(`500 60px ${BODY_FONT}`), document.fonts.load(`600 36px ${BODY_FONT}`),
+  ]);
+  images = { sky: await loadImage(skylineSvg()), noise: await loadImage(noiseSvg) };
+  doc = await load();
+  doc.style = Object.assign({}, DEFAULTS.style, doc.style);
+
+  $('modeNote').textContent = SERVED
+    ? 'Running from serve.py: edits save to cards.json and Export writes the PNGs to the png folder.'
+    : 'Opened as a file: edits are kept in this browser only and Export downloads the PNGs. Run serve.py to save into the repo instead.';
+  $('download').hidden = SERVED;
+  $('accent1').value = doc.style.accent1;
+  $('accent2').value = doc.style.accent2;
+  $('overlayShade').checked = !!doc.style.overlayShade;
+  $('accent1').oninput = e => { doc.style.accent1 = e.target.value; redrawAll(); changed(); };
+  $('accent2').oninput = e => { doc.style.accent2 = e.target.value; redrawAll(); changed(); };
+  $('overlayShade').onchange = e => { doc.style.overlayShade = e.target.checked; redrawAll(); changed(); };
+  $('addLine').onclick = () => { doc.cards.push({ type: 'line', file: `card-${doc.cards.length + 1}`, overlay: true, text: 'NEW LINE.' }); buildCards(); changed(); };
+  $('addEnd').onclick = () => { doc.cards.push({ type: 'end', file: `end-${doc.cards.length + 1}`, overlay: true, ...structuredClone(DEFAULTS.cards[5]), file: `end-${doc.cards.length + 1}` }); buildCards(); changed(); };
+  $('export').onclick = exportAll;
+  $('download').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' })); a.download = 'cards.json'; a.click();
+  };
+  buildCards();
+  status('');
+}
+
+start();
+</script>
+</body>
+</html>
