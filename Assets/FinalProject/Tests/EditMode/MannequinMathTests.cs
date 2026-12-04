@@ -57,18 +57,35 @@ namespace FinalProject.Tests
         }
 
         [Test]
-        public void Stance_InsideSquare_PushedToNearestEdge()
+        public void Stance_InsideRect_PushedToNearestEdge()
         {
-            var pushed = MannequinMath.KeepOutsideSquare(new Vector2(0.1f, -0.4f), 0.45f);
+            // Board 1.25 x 0.85 m plus a 0.15 m margin: half extents 0.775 x 0.575.
+            var half = new Vector2(0.775f, 0.575f);
+            var pushed = MannequinMath.KeepOutsideRect(new Vector2(0.1f, -0.5f), half);
             Assert.That(pushed.x, Is.EqualTo(0.1f).Within(1e-5f));
-            Assert.That(pushed.y, Is.EqualTo(-0.45f).Within(1e-5f));
+            Assert.That(pushed.y, Is.EqualTo(-0.575f).Within(1e-5f));
         }
 
         [Test]
-        public void Stance_OutsideSquare_Unchanged()
+        public void Stance_InsideRect_NearestEdgeUsesDistanceNotCoordinate()
         {
-            var point = new Vector2(0.6f, 0.2f);
-            Assert.That(MannequinMath.KeepOutsideSquare(point, 0.45f), Is.EqualTo(point));
+            // |x| > |z|, but the long (x) edge is farther away than the short (z) one.
+            var half = new Vector2(0.775f, 0.575f);
+            var pushed = MannequinMath.KeepOutsideRect(new Vector2(0.5f, 0.45f), half);
+            Assert.That(pushed.x, Is.EqualTo(0.5f).Within(1e-5f));
+            Assert.That(pushed.y, Is.EqualTo(0.575f).Within(1e-5f));
+
+            pushed = MannequinMath.KeepOutsideRect(new Vector2(-0.7f, 0.1f), half);
+            Assert.That(pushed.x, Is.EqualTo(-0.775f).Within(1e-5f));
+            Assert.That(pushed.y, Is.EqualTo(0.1f).Within(1e-5f));
+        }
+
+        [Test]
+        public void Stance_OutsideRect_Unchanged()
+        {
+            var half = new Vector2(0.775f, 0.575f);
+            var point = new Vector2(0.3f, 0.6f);
+            Assert.That(MannequinMath.KeepOutsideRect(point, half), Is.EqualTo(point));
         }
 
         [Test]

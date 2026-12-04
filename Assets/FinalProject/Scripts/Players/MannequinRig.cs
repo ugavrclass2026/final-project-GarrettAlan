@@ -1,3 +1,4 @@
+using FinalProject.Board;
 using UnityEngine;
 
 namespace FinalProject.Players
@@ -37,7 +38,6 @@ namespace FinalProject.Players
         const float k_MaxYawLag = 40f;       // degrees the body may trail the head's yaw
         const float k_YawFollowRate = 3f;    // 1/s, how fast the body turns toward the head's yaw
         const float k_MaxLean = 0.3f;        // m (anchor space) the head may lean away from the hips
-        const float k_BoardHalfSize = 0.3f;  // the 0.6 m board (BoardBuilder.BoardSize / 2)
         const float k_TableMargin = 0.15f;   // hips stay this far outside the board's edge
         const float k_MaxSpineTilt = 55f;    // degrees, total over the three spine bones
         const float k_StandingSinkRate = 0.02f; // m/s the remembered standing eye height sinks (sitting down, tired giants)
@@ -154,7 +154,7 @@ namespace FinalProject.Players
             var neutral = head.position - bodyForward * pelvisBehindEye;
             var neutral2 = new Vector2(neutral.x, neutral.z);
             m_Stance = m_HasPose ? MannequinMath.FollowWithin(m_Stance, neutral2, k_MaxLean) : neutral2;
-            m_Stance = MannequinMath.KeepOutsideSquare(m_Stance, k_BoardHalfSize + k_TableMargin);
+            m_Stance = MannequinMath.KeepOutsideRect(m_Stance, BoardDimensions.HalfExtents + Vector2.one * k_TableMargin);
 
             // Standing eye height: the highest recent eye height, sinking slowly, so leaning over
             // (head drops) bends the back instead of sinking the whole body.

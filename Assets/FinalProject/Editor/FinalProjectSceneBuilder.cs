@@ -34,9 +34,10 @@ namespace FinalProject.Editor
         const string k_DebugMaterialPath = "Assets/FinalProject/Materials/DebugUnlitVertexColor.mat";
         const string k_DebugShaderName = "FinalProject/Debug/Unlit Vertex Color";
 
-        // Simulated tag layout for Editor testing: opposite corners of a 0.6 m square board on a 75 cm
-        // high table ahead of the player. With the yaw offset below, the board's edges line up with
-        // the world axes in the Editor.
+        // Simulated tag layout for Editor testing: opposite corners of the 0.6 m square tag mat on a
+        // 75 cm high table ahead of the player. The 1.25 x 0.85 m city board (Task 23) is centered on
+        // the mat and overhangs it, long side along anchor X. With the yaw offset below, the board's
+        // edges line up with the world axes in the Editor.
         static readonly Vector3 k_SimTagAPosition = new Vector3(-0.3f, 0.75f, 0.7f);
         static readonly Vector3 k_SimTagBPosition = new Vector3(0.3f, 0.75f, 1.3f);
 

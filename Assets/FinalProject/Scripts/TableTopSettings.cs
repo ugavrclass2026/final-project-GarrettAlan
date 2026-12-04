@@ -6,7 +6,7 @@ namespace FinalProject
     /// Tunable values shared by the whole Table Top Scene, in one asset so values tuned on a headset
     /// (scale, comfort speeds, send rates) live in one place and survive scene rebuilds. The asset is
     /// Assets/FinalProject/Resources/TableTopSettings.asset, created by the scene builder if missing
-    /// and never overwritten by it. The board's own size is owned by BoardBuilder (BoardSize / CitySize).
+    /// and never overwritten by it. The board's own size comes from the city model (Board.BoardDimensions, 1.25 x 0.85 m).
     /// </summary>
     [CreateAssetMenu(menuName = "Final Project/Table Top Settings", fileName = ResourceName)]
     public sealed class TableTopSettings : ScriptableObject

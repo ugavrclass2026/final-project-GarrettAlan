@@ -40,17 +40,20 @@ namespace FinalProject.Players
         }
 
         /// <summary>
-        /// Pushes a horizontal point (x, z) that lies inside the square |x|, |z| &lt; <paramref name="half"/>
-        /// out to its nearest edge; points outside are returned unchanged. Keeps the mannequin's hips
-        /// off the table so a leaning giant's legs never poke up through the board.
+        /// Pushes a horizontal point (x, z) that lies inside the rectangle |x| &lt; <paramref name="half"/>.x,
+        /// |z| &lt; <paramref name="half"/>.y out to its nearest edge; points outside are returned
+        /// unchanged. Keeps the mannequin's hips off the table so a leaning giant's legs never poke up
+        /// through the board.
         /// </summary>
-        public static Vector2 KeepOutsideSquare(Vector2 point, float half)
+        public static Vector2 KeepOutsideRect(Vector2 point, Vector2 half)
         {
-            if (Mathf.Abs(point.x) >= half || Mathf.Abs(point.y) >= half)
+            var insideX = half.x - Mathf.Abs(point.x);
+            var insideY = half.y - Mathf.Abs(point.y);
+            if (insideX <= 0f || insideY <= 0f)
                 return point;
-            if (Mathf.Abs(point.x) > Mathf.Abs(point.y))
-                return new Vector2(Mathf.Sign(point.x) * half, point.y);
-            return new Vector2(point.x, (point.y < 0f ? -1f : 1f) * half);
+            if (insideX < insideY)
+                return new Vector2((point.x < 0f ? -1f : 1f) * half.x, point.y);
+            return new Vector2(point.x, (point.y < 0f ? -1f : 1f) * half.y);
         }
 
         /// <summary>

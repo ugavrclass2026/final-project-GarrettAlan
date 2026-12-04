@@ -1,5 +1,6 @@
 using System.Collections;
 using FinalProject.Anchoring;
+using FinalProject.Board;
 using TMPro;
 using UnityEngine;
 using VelNet;
@@ -42,8 +43,7 @@ namespace FinalProject.Players
         [SerializeField] float m_LineWidth = 0.003f;
 
         [Header("Layout (anchor space, meters on the table)")]
-        [Tooltip("Half the board's width; the figure docks just outside this.")]
-        [SerializeField] float m_BoardHalfSize = 0.3f;
+        [Tooltip("How far outside the board's edge the figure docks (the board's size is BoardDimensions).")]
         [SerializeField] float m_DockMargin = 0.04f;
         [SerializeField] float m_FigureHeight = 0.045f;
 
@@ -273,13 +273,8 @@ namespace FinalProject.Players
         Vector3 DockPoint()
         {
             if (m_Head == null || m_Anchor == null)
-                return new Vector3(0f, 0f, -(m_BoardHalfSize + m_DockMargin));
-            var head = m_Anchor.WorldToAnchor(m_Head.position);
-            var edge = m_BoardHalfSize + m_DockMargin;
-            // Nearest edge: the axis where the head is farthest out, on the head's side.
-            if (Mathf.Abs(head.x) > Mathf.Abs(head.z))
-                return new Vector3(Mathf.Sign(head.x) * edge, 0f, Mathf.Clamp(head.z, -m_BoardHalfSize, m_BoardHalfSize));
-            return new Vector3(Mathf.Clamp(head.x, -m_BoardHalfSize, m_BoardHalfSize), 0f, Mathf.Sign(head.z) * edge);
+                return new Vector3(0f, 0f, -(BoardDimensions.HalfExtents.y + m_DockMargin));
+            return BoardDimensions.NearestEdgePoint(m_Anchor.WorldToAnchor(m_Head.position), m_DockMargin);
         }
 
         void SnapToDock()

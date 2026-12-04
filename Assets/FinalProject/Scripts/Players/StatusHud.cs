@@ -1,5 +1,6 @@
 using System.Text;
 using FinalProject.Anchoring;
+using FinalProject.Board;
 using FinalProject.Networking;
 using TMPro;
 using UnityEngine;
@@ -26,8 +27,7 @@ namespace FinalProject.Players
         [SerializeField] Transform m_LeftHand;
 
         [Header("Layout")]
-        [Tooltip("Half the board's width (anchor space, meters on the table).")]
-        [SerializeField] float m_BoardHalfSize = 0.3f;
+        [Tooltip("How far outside the board's edge the giant status line sits (the board's size is BoardDimensions).")]
         [SerializeField] float m_EdgeMargin = 0.04f;
         [Tooltip("Height of the giant status line above the table (meters).")]
         [SerializeField] float m_GiantHeight = 0.16f;
@@ -93,13 +93,7 @@ namespace FinalProject.Players
             m_GiantLabel.text = $"<color=#AAAAAA>{NetworkBootstrap.StatusText}</color>";
 
             // Same nearest-edge rule as the shrink figure, so the two read as one sign.
-            var head = m_Anchor.WorldToAnchor(m_Head.position);
-            var edge = m_BoardHalfSize + m_EdgeMargin;
-            Vector3 local;
-            if (Mathf.Abs(head.x) > Mathf.Abs(head.z))
-                local = new Vector3(Mathf.Sign(head.x) * edge, 0f, Mathf.Clamp(head.z, -m_BoardHalfSize, m_BoardHalfSize));
-            else
-                local = new Vector3(Mathf.Clamp(head.x, -m_BoardHalfSize, m_BoardHalfSize), 0f, Mathf.Sign(head.z) * edge);
+            var local = BoardDimensions.NearestEdgePoint(m_Anchor.WorldToAnchor(m_Head.position), m_EdgeMargin);
             var position = m_Anchor.AnchorToWorld(local) + Vector3.up * m_GiantHeight;
             Place(m_GiantLabel.transform, position);
         }
