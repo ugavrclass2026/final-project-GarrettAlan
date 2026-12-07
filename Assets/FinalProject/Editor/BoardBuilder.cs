@@ -45,10 +45,11 @@ namespace FinalProject.Editor
     ///     used by everything else.
     /// Nothing on the board is static-batched: the board moves with the anchor and scales for tiny mode.
     ///
-    /// Liftable pieces: the graybox board (Task 5) had eight liftable roofs; the city has none yet
-    /// (design §5.8). <see cref="AddRoofGrab"/> and <see cref="AddRoofNetworking"/> are kept for when
-    /// tower floors or roofs become liftable: Meta Interaction SDK grab (Task 19) and a VelNet scene
-    /// object per piece (Task 5 Part B, ids from <see cref="FirstRoofSceneNetworkId"/>).
+    /// Liftable roofs (Task 5, design §5.8): the roofs of the small one-floor houses
+    /// ("House_NN_Roof", see <see cref="AddHouseRoofs"/>) get <see cref="LiftableRoof"/> with a
+    /// Meta Interaction SDK grab (<see cref="AddRoofGrab"/>, Task 19) and a VelNet scene object each
+    /// (<see cref="AddRoofNetworking"/>, Task 5 Part B, ids from <see cref="FirstRoofSceneNetworkId"/>
+    /// in name order). Tower roofs and floors stay fixed.
     /// </summary>
     public static class BoardBuilder
     {
@@ -173,6 +174,7 @@ namespace FinalProject.Editor
 
                 AddBorderColliders(root.transform);
                 var balconies = AddBalconies(city.transform);
+                var roofs = AddHouseRoofs(city.transform);
                 var cutawayRenderers = ApplyHandCutawayMaterials(city.transform, out var cutawayMaterials);
 
                 EnsureFolder(System.IO.Path.GetDirectoryName(PrefabPath).Replace('\\', '/'));
@@ -186,7 +188,7 @@ namespace FinalProject.Editor
                 var bridges = FindChild(city.transform, "Bridges");
                 Debug.Log($"[BoardBuilder] Built {PrefabPath} from {CityModelPath}: " +
                           $"{(buildings != null ? buildings.childCount : 0)} buildings, {(bridges != null ? bridges.childCount : 0)} bridges, " +
-                          $"{colliders} mesh colliders ({collisionMeshes} collision-only meshes with stair ramps), {walkableParts} walkable parts on '{WalkableLayerName}', {balconies} balconies, " +
+                          $"{colliders} mesh colliders ({collisionMeshes} collision-only meshes with stair ramps), {walkableParts} walkable parts on '{WalkableLayerName}', {balconies} balconies, {roofs} liftable house roofs, " +
                           $"hand cutaway on {cutawayRenderers} renderers ({cutawayMaterials} materials).");
                 return prefab;
             }
@@ -359,8 +361,39 @@ namespace FinalProject.Editor
         }
 
         // ---------------------------------------------------------------------------------------
-        // Liftable pieces (unused until floors or roofs become liftable; see the class summary)
+        // Liftable house roofs (Task 5; see the class summary)
         // ---------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// Makes the roof of every one-floor house ("House_NN_Roof" in the city model, its own mesh with
+        /// its origin at the top of the walls) liftable and networked. Ids follow the name order, so
+        /// every build gives the same roof the same VelNet id. The roof's MeshCollider (added above)
+        /// stays: tiny players can stand on it, and the grab uses it too. Grabbed by hand (pinch, palm)
+        /// or controller grip only, never by the controller ray (Garrett, 2026-12-07): no
+        /// RayGrabInteraction. Returns the number of roofs.
+        /// </summary>
+        static int AddHouseRoofs(Transform city)
+        {
+            var roofs = city.GetComponentsInChildren<Transform>(true)
+                .Where(t => t.name.StartsWith("House_") && t.name.EndsWith("_Roof"))
+                .OrderBy(t => t.name, System.StringComparer.Ordinal)
+                .ToList();
+            for (var i = 0; i < roofs.Count; i++)
+            {
+                var roof = roofs[i].gameObject;
+                var collider = roof.GetComponent<Collider>();
+                if (collider == null)
+                {
+                    Debug.LogError($"[BoardBuilder] {roof.name} has no collider; it can't be grabbed.");
+                    continue;
+                }
+                AddRoofGrab(roof, null); // no ray collider: no ray grab
+                AddRoofNetworking(roof, i);
+            }
+            if (roofs.Count == 0)
+                Debug.LogWarning("[BoardBuilder] No House_NN_Roof in the city model; no liftable roofs.");
+            return roofs.Count;
+        }
 
         static GameObject LoadTemplate(string guid)
         {
