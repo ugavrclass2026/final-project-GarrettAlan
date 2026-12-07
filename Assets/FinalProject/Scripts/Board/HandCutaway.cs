@@ -11,7 +11,7 @@ namespace FinalProject.Board
     /// balconies around each of the giant's hands, so the giant can see inside while reaching in.
     ///
     /// Every frame this sends each hole's center (a point <see cref="TableTopSettings.HandCutawayForward"/>
-    /// in front of the palm, along the hand's or controller's pointing direction) and the hole radius to the
+    /// ahead of a held controller along its pointing direction, else ahead of the bare hand's palm) and the hole radius to the
     /// <c>FinalProject/Hand Cutaway Lit</c> shader as global shader values (<c>_HandCutawayHand0/1</c>,
     /// <c>_HandCutawayEdge</c>); the shader does the rest (see <c>Shaders/HandCutaway.hlsl</c>). Only
     /// this headset's view changes: nothing is sent over the network, colliders don't change, and tiny
@@ -71,13 +71,28 @@ namespace FinalProject.Board
         }
 
         /// <summary>
-        /// xyz = the hole's center in world space, w = the hole's radius (0 = no hole: hand not tracked).
-        /// The center is <paramref name="forward"/> meters in front of the palm, along the hand's pointing
-        /// direction (wrist to middle knuckle, as the avatar uses), so the hole opens ahead of the hand.
+        /// xyz = the hole's center in world space, w = the hole's radius (0 = no hole: nothing tracked).
+        /// The center is <paramref name="forward"/> meters ahead of the hand or controller, so the hole
+        /// opens in front of it.
         /// </summary>
         static Vector4 HoleFor(HandSlot slot, float radius, float forward)
         {
-            // Hand tracking, or the hand Meta's SDK poses around a held controller: the palm joint.
+            // A held controller first, as GiantCatcher and OVRCameraRig decide it: ahead of the controller
+            // along its pointing direction. Not the hand around it: the rig's OVRManager has controller-
+            // driven hand poses on (Conforming To Controller), so while a controller is held the SDK
+            // reports a valid hand wrapped around the handle; its palm sits beside the handle, on the
+            // outside, and its wrist-to-knuckle direction points diagonally outward, which put the hole
+            // several cm outside each controller (Garrett's headset test, 2026-12-07).
+            var controller = OVRInput.GetActiveControllerForHand(slot.Side);
+            var isTouch = controller == OVRInput.Controller.LTouch || controller == OVRInput.Controller.RTouch;
+            if (isTouch && slot.Anchor != null && OVRInput.GetControllerPositionTracked(controller))
+            {
+                var p = slot.Anchor.position + slot.Anchor.forward * forward;
+                return new Vector4(p.x, p.y, p.z, radius);
+            }
+
+            // Bare hand: ahead of the palm along the hand's pointing direction (wrist to middle knuckle,
+            // as the avatar uses).
             var hand = slot.Hand;
             if (hand != null && hand.IsTrackedDataValid && hand.GetJointPose(HandJointId.HandPalm, out var palm))
             {
@@ -90,15 +105,6 @@ namespace FinalProject.Board
                         center += dir.normalized * forward;
                 }
                 return new Vector4(center.x, center.y, center.z, radius);
-            }
-
-            // A tracked controller without a hand pose: in front of the controller.
-            var controller = OVRInput.GetActiveControllerForHand(slot.Side);
-            var isTouch = controller == OVRInput.Controller.LTouch || controller == OVRInput.Controller.RTouch;
-            if (isTouch && slot.Anchor != null && OVRInput.GetControllerPositionTracked(controller))
-            {
-                var p = slot.Anchor.position + slot.Anchor.forward * forward;
-                return new Vector4(p.x, p.y, p.z, radius);
             }
             return Vector4.zero;
         }
