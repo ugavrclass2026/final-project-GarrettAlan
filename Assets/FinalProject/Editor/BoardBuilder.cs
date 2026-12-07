@@ -42,7 +42,12 @@ namespace FinalProject.Editor
     ///     switched to a twin of its material on the <see cref="CutawayShaderName"/> shader, saved in
     ///     <see cref="CutawayMaterialFolder"/> as "&lt;material&gt;_Cutaway.mat" with the original's
     ///     texture and values. The original materials (inside the FBX files) are unchanged and still
-    ///     used by everything else.
+    ///     used by everything else;
+    ///   - the hand-edited <see cref="ExtrasPrefabPath"/> ("Board Extras", Task 31) as a nested prefab
+    ///     instance under the root at zero: launch and teleport pads and anything else placed by hand
+    ///     (collectibles, props). Created empty if missing and never overwritten, so placements survive
+    ///     every rebuild. Edit it in context: select Board > Board Extras in the scene and open it with
+    ///     the arrow in the Hierarchy. Positions are board meters (street level y = 0).
     /// Nothing on the board is static-batched: the board moves with the anchor and scales for tiny mode.
     ///
     /// Liftable roofs (Task 5, design §5.8): the roofs of the small one-floor houses
@@ -58,6 +63,7 @@ namespace FinalProject.Editor
         public const string WalkableLayerName = "BoardWalkable";
         public const string CutawayShaderName = "FinalProject/Hand Cutaway Lit";
         public const string CutawayMaterialFolder = "Assets/FinalProject/Materials/Cutaway";
+        public const string ExtrasPrefabPath = "Assets/FinalProject/Prefabs/BoardExtras.prefab";
 
         /// <summary>
         /// VelNet scene network ids of liftable pieces are this plus the piece's index. VelNet needs a
@@ -120,6 +126,8 @@ namespace FinalProject.Editor
         public static GameObject Build()
         {
             var walkable = EnsurePhysicsLayer(WalkableLayerName);
+            PadPrefabBuilder.Build(); // pad prefabs exist before Board Extras is nested (it may hold pads)
+            var extrasPrefab = EnsureBoardExtras();
             var model = LoadCityModel();
             if (model == null)
                 return null;
@@ -176,6 +184,7 @@ namespace FinalProject.Editor
                 var balconies = AddBalconies(city.transform);
                 var roofs = AddHouseRoofs(city.transform);
                 var cutawayRenderers = ApplyHandCutawayMaterials(city.transform, out var cutawayMaterials);
+                var extras = AddBoardExtras(root.transform, extrasPrefab);
 
                 EnsureFolder(System.IO.Path.GetDirectoryName(PrefabPath).Replace('\\', '/'));
                 var prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out var saved);
@@ -189,7 +198,8 @@ namespace FinalProject.Editor
                 Debug.Log($"[BoardBuilder] Built {PrefabPath} from {CityModelPath}: " +
                           $"{(buildings != null ? buildings.childCount : 0)} buildings, {(bridges != null ? bridges.childCount : 0)} bridges, " +
                           $"{colliders} mesh colliders ({collisionMeshes} collision-only meshes with stair ramps), {walkableParts} walkable parts on '{WalkableLayerName}', {balconies} balconies, {roofs} liftable house roofs, " +
-                          $"hand cutaway on {cutawayRenderers} renderers ({cutawayMaterials} materials).");
+                          $"hand cutaway on {cutawayRenderers} renderers ({cutawayMaterials} materials), " +
+                          $"Board Extras with {extras} object(s) ({TeleportPadCount(extrasPrefab)} teleport pads, {LaunchPadCount(extrasPrefab)} launch pads).");
                 return prefab;
             }
             finally
@@ -348,6 +358,45 @@ namespace FinalProject.Editor
             }
             return placed;
         }
+
+        /// <summary>The hand-edited Board Extras prefab (Task 31), created with an empty root if missing; never overwritten.</summary>
+        static GameObject EnsureBoardExtras()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(ExtrasPrefabPath);
+            if (prefab != null)
+                return prefab;
+            EnsureFolder(System.IO.Path.GetDirectoryName(ExtrasPrefabPath).Replace('\\', '/'));
+            var preview = EditorSceneManager.NewPreviewScene();
+            try
+            {
+                var root = new GameObject("Board Extras");
+                SceneManager.MoveGameObjectToScene(root, preview);
+                prefab = PrefabUtility.SaveAsPrefabAsset(root, ExtrasPrefabPath);
+                Debug.Log($"[BoardBuilder] Created an empty {ExtrasPrefabPath}. Put pads and other hand-placed things in it (Task 31).");
+                return prefab;
+            }
+            finally
+            {
+                EditorSceneManager.ClosePreviewScene(preview);
+            }
+        }
+
+        /// <summary>Nests Board Extras under the board root at zero. Returns how many objects are directly in it.</summary>
+        static int AddBoardExtras(Transform board, GameObject extrasPrefab)
+        {
+            if (extrasPrefab == null)
+            {
+                Debug.LogError($"[BoardBuilder] Couldn't load or create {ExtrasPrefabPath}; no pads on the board.");
+                return 0;
+            }
+            var extras = (GameObject)PrefabUtility.InstantiatePrefab(extrasPrefab, board);
+            extras.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            extras.transform.localScale = Vector3.one;
+            return extras.transform.childCount;
+        }
+
+        static int TeleportPadCount(GameObject extras) => extras != null ? extras.GetComponentsInChildren<TeleportPad>(true).Length : 0;
+        static int LaunchPadCount(GameObject extras) => extras != null ? extras.GetComponentsInChildren<LaunchPad>(true).Length : 0;
 
         static Transform FindChild(Transform root, string name) =>
             root.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == name);

@@ -174,6 +174,50 @@ namespace FinalProject.Players
             m_Character.TryGround(0.5f);
         }
 
+        /// <summary>
+        /// The tiny player's feet (bottom of Meta's character capsule), world space. False unless tiny.
+        /// Used by the launch and teleport pads (Task 31).
+        /// </summary>
+        public bool TryGetTinyFeet(out Vector3 worldFeet)
+        {
+            worldFeet = default;
+            if (Mode != PlayerMode.Tiny || m_Character == null)
+                return false;
+            worldFeet = m_Character.Pose.position + Vector3.down * (m_Character.Height * 0.5f + m_Character.SkinWidth);
+            return true;
+        }
+
+        /// <summary>
+        /// Moves the tiny player so their feet are at <paramref name="worldFeet"/>, keeping their facing
+        /// (Task 31). With <paramref name="ground"/> the body is then dropped onto the surface below (up to
+        /// 0.5 m); without it (mid-flight) it stays exactly there. Does nothing unless tiny.
+        /// </summary>
+        public void MoveTinyPlayerTo(Vector3 worldFeet, bool ground)
+        {
+            if (Mode != PlayerMode.Tiny || m_Character == null || m_Locomotor == null)
+                return;
+            if (ground)
+                PlaceCharacterAt(worldFeet, m_Character.Pose.rotation);
+            else
+                m_Character.SetPose(new Pose(worldFeet + Vector3.up * (m_Character.Height * 0.5f + m_Character.SkinWidth), m_Character.Pose.rotation));
+            m_Locomotor.ResetPlayerToCharacter();
+        }
+
+        /// <summary>
+        /// Turns the tiny player's stick movement, jumping and gravity off or back on (Meta's
+        /// DisableMovement / EnableMovement), e.g. during a launch-pad flight (Task 31). Shrinking turns
+        /// movement on again by itself.
+        /// </summary>
+        public void SetTinyMovementEnabled(bool enabled)
+        {
+            if (m_Locomotor == null)
+                return;
+            if (enabled)
+                m_Locomotor.EnableMovement();
+            else
+                m_Locomotor.DisableMovement();
+        }
+
         /// <summary>True when both Touch controllers are what drives the hands (not bare hands).</summary>
         public static bool HoldingControllers() =>
             OVRInput.GetActiveControllerForHand(OVRInput.Handedness.LeftHanded) == OVRInput.Controller.LTouch &&

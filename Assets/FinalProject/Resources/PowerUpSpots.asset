@@ -12,4 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 193ea8ad77524593830a971c11b3ab52, type: 3}
   m_Name: PowerUpSpots
   m_EditorClassIdentifier: FinalProject.Runtime::FinalProject.Players.PowerUpSpots
-  Spots: []
+  Spots:
+  - {x: -0.11, y: 0, z: 0.005}
+  - {x: -0.11, y: 0, z: 0.04}
+  - {x: 0.11, y: 0, z: 0.005}
+  - {x: 0.11, y: 0, z: 0.04}
