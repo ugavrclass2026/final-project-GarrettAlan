@@ -19,4 +19,12 @@ MonoBehaviour:
   TinyAirControl: 8
   SnapTurnDegrees: 45
   AvatarSendRateHz: 30
+  RoofSendRateHz: 30
   FadeSeconds: 0.25
+  GameCountdownSeconds: 10
+  GameDurationSeconds: 120
+  HiderPingSeconds: 15
+  HideHidersFromGiants: 0
+  HandCutawayRadius: 0.1
+  HandCutawayForward: 0.08
+  HandCutawayEdge: 0.03

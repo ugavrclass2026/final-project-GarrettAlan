@@ -7,7 +7,7 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: Facade_Rose_Cutaway
+  m_Name: Metal_Cutaway
   m_Shader: {fileID: 4800000, guid: af61d35066cb733469dfffccf756a3f7, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
@@ -26,7 +26,7 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 2800000, guid: 9a38f514dd6a67048bfec8525d236c31, type: 3}
+        m_Texture: {fileID: 2800000, guid: d1516bec560454c4ea5a5816e4208587, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _BumpMap:
@@ -50,7 +50,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MainTex:
-        m_Texture: {fileID: 2800000, guid: 9a38f514dd6a67048bfec8525d236c31, type: 3}
+        m_Texture: {fileID: 2800000, guid: d1516bec560454c4ea5a5816e4208587, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MetallicGlossMap:

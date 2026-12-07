@@ -38,7 +38,7 @@ namespace FinalProject.Editor
     ///     (<see cref="BalconyPrefabBuilder"/>) as a child of the chosen floor, at zero position and
     ///     rotation 0 or 180 about the floor's Z (its up axis);
     ///   - the hand cutaway (Task 28): <see cref="HandCutaway"/> on the root, and every renderer that
-    ///     <see cref="HandCutawayTargets"/> picks (towers with their roofs and balconies, house roofs)
+    ///     <see cref="HandCutawayTargets"/> picks (towers with their roofs and balconies, bridges)
     ///     switched to a twin of its material on the <see cref="CutawayShaderName"/> shader, saved in
     ///     <see cref="CutawayMaterialFolder"/> as "&lt;material&gt;_Cutaway.mat" with the original's
     ///     texture and values. The original materials (inside the FBX files) are unchanged and still
@@ -225,6 +225,15 @@ namespace FinalProject.Editor
                 renderer.sharedMaterials = materials;
                 renderers++;
             }
+            // Twins nothing uses any more (a part that stopped being a target) are deleted: the
+            // folder only ever holds what the board uses.
+            var used = new HashSet<Material>(twins.Values);
+            foreach (var guid in AssetDatabase.FindAssets("t:Material", new[] { CutawayMaterialFolder }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                if (!used.Contains(AssetDatabase.LoadAssetAtPath<Material>(path)))
+                    AssetDatabase.DeleteAsset(path);
+            }
             AssetDatabase.SaveAssets();
             materialCount = twins.Count;
             return renderers;
@@ -250,6 +259,11 @@ namespace FinalProject.Editor
             else
                 twin.shader = shader;
             twin.CopyPropertiesFromMaterial(original); // values, textures and keywords (both are URP Lit's properties)
+            // CopyPropertiesFromMaterial left _MainTex empty when updating an existing twin, so set
+            // every texture slot explicitly: a rebuild gives the same file every time.
+            foreach (var texture in original.GetTexturePropertyNames())
+                if (twin.HasTexture(texture))
+                    twin.SetTexture(texture, original.GetTexture(texture));
             twin.renderQueue = (int)RenderQueue.AlphaTest;
             twin.name = original.name + "_Cutaway";
             if (created)

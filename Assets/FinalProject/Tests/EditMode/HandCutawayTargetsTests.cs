@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace FinalProject.Tests
 {
-    /// <summary>Which city objects get the hand cutaway (Task 28): towers, their balconies, all roofs; nothing else.</summary>
+    /// <summary>Which city objects get the hand cutaway (Task 28): towers (with their roofs and balconies) and bridges; nothing else.</summary>
     public class HandCutawayTargetsTests
     {
         GameObject m_City;
@@ -46,10 +46,17 @@ namespace FinalProject.Tests
         }
 
         [Test]
-        public void HouseRoof_IsTarget()
+        public void Bridge_IsTarget()
+        {
+            var bridges = Add("Bridges", m_City.transform);
+            Assert.IsTrue(HandCutawayTargets.IsTarget(Add("Bridge_01_Tower_19_Tower_20", bridges)));
+        }
+
+        [Test]
+        public void HouseRoof_IsNotTarget()
         {
             var house = Add("House_02", Buildings);
-            Assert.IsTrue(HandCutawayTargets.IsTarget(Add("House_02_Roof", house)));
+            Assert.IsFalse(HandCutawayTargets.IsTarget(Add("House_02_Roof", house)));
         }
 
         [Test]
@@ -60,10 +67,9 @@ namespace FinalProject.Tests
         }
 
         [Test]
-        public void BridgeGroundAndSidewalks_AreNotTargets()
+        public void GroundSidewalksAndGroups_AreNotTargets()
         {
-            var bridges = Add("Bridges", m_City.transform);
-            Assert.IsFalse(HandCutawayTargets.IsTarget(Add("Bridge_01_Tower_03_Tower_07", bridges)));
+            Assert.IsFalse(HandCutawayTargets.IsTarget(Add("Bridges", m_City.transform)));
             Assert.IsFalse(HandCutawayTargets.IsTarget(Add("Ground", m_City.transform)));
             Assert.IsFalse(HandCutawayTargets.IsTarget(Add("Sidewalks", m_City.transform)));
             Assert.IsFalse(HandCutawayTargets.IsTarget(Buildings));
