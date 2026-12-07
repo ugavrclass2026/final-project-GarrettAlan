@@ -4953,6 +4953,7 @@ GameObject:
   - component: {fileID: 6941034717189233506}
   - component: {fileID: 5961926679637716869}
   - component: {fileID: 4649768411873076229}
+  - component: {fileID: 7672735334358460902}
   m_Layer: 2
   m_Name: Center
   m_TagString: Untagged
@@ -5008,7 +5009,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: c6c479bcbe49b1b48a18eabd1cdb2830, type: 2}
+  - {fileID: 2100000, guid: 4c28880946929fd479045942618a6ef3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -5032,6 +5033,19 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &7672735334358460902
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7204720228304849120}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f1623017b13b7d848866edb4bc83c8aa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: FinalProject.Runtime::FinalProject.Board.PadCenter
+  m_OffColor: {r: 0.66, g: 0.66, b: 0.66, a: 1}
 --- !u!1 &8571644689311514376
 GameObject:
   m_ObjectHideFlags: 0
@@ -5172,10 +5186,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: FinalProject.Runtime::FinalProject.Board.PowerUpPad
   m_Icon: {fileID: 1703677717251735149}
   m_IconRenderer: {fileID: 6323065122775580855}
-  m_CenterRenderer: {fileID: 4649768411873076229}
+  m_Center: {fileID: 7672735334358460902}
   m_Particles: {fileID: 1339479313229594854}
   m_InvisibilityIcon: {fileID: 2100000, guid: 8da40a99045b64b88886f432d1246735, type: 2}
   m_ImmunityIcon: {fileID: 2100000, guid: a361931bef56245cb868cbaa4a8ce0a1, type: 2}
   m_InvisibilityColor: {r: 0.93, g: 0.28, b: 0.6, a: 1}
   m_ImmunityColor: {r: 0.23, g: 0.51, b: 0.96, a: 1}
-  m_TakenColor: {r: 0.36, g: 0.39, b: 0.47, a: 1}

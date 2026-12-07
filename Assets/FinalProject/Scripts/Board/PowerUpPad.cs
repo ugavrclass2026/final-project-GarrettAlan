@@ -8,8 +8,8 @@ namespace FinalProject.Board
     /// A power-up spot (Task 30 + 31, design §5.7): the same gray 2 cm disk and 1 cm center as the
     /// launch and teleport pads, placed by hand in the Board Extras prefab. During a game it shows the
     /// power waiting there (Alan's invisibility or immunity picture over it, pink or blue particles
-    /// rising); while the spot is taken the icon and particles go and the center turns dark. Outside a
-    /// game only the disk shows.
+    /// rising, the center in the same color); while the spot is taken the icon and particles go and the
+    /// center turns gray. Outside a game only the disk shows, with a gray center.
     ///
     /// Visual only: <see cref="PowerUps"/> runs the game (shared state, pickup, powers) and calls
     /// <see cref="Show"/> every frame. A spot's number in that shared state is its place in
@@ -22,7 +22,6 @@ namespace FinalProject.Board
         /// <summary>Half the lighter 1 cm center, as on the other pads: a hider takes the power by stepping in.</summary>
         public const float CenterRadius = 0.005f;
 
-        static readonly int k_BaseColorId = Shader.PropertyToID("_BaseColor");
         static readonly List<PowerUpPad> s_All = new List<PowerUpPad>();
         static bool s_Sorted;
 
@@ -43,16 +42,12 @@ namespace FinalProject.Board
         [Header("Look (set by the pad prefab)")]
         [SerializeField] GameObject m_Icon;
         [SerializeField] Renderer m_IconRenderer;
-        [SerializeField] Renderer m_CenterRenderer;
+        [SerializeField] PadCenter m_Center;
         [SerializeField] ParticleSystem m_Particles;
         [SerializeField] Material m_InvisibilityIcon;
         [SerializeField] Material m_ImmunityIcon;
         [SerializeField] Color m_InvisibilityColor = new Color(0.93f, 0.28f, 0.60f); // as Alan's tokens
         [SerializeField] Color m_ImmunityColor = new Color(0.23f, 0.51f, 0.96f);
-        [Tooltip("Center color while the spot is taken (waiting for a new power).")]
-        [SerializeField] Color m_TakenColor = new Color(0.36f, 0.39f, 0.47f);
-
-        MaterialPropertyBlock m_Block;
         bool m_HasShown;
         PowerUpKind m_ShownKind;
         bool m_ShownTaken;
@@ -72,7 +67,7 @@ namespace FinalProject.Board
 
         /// <summary>
         /// What the pad shows: <paramref name="kind"/> None = no game (disk only); otherwise the power
-        /// waiting here, or, when <paramref name="taken"/>, an empty spot with a dark center.
+        /// waiting here, or, when <paramref name="taken"/>, an empty spot with a gray center.
         /// </summary>
         public void Show(PowerUpKind kind, bool taken)
         {
@@ -96,16 +91,12 @@ namespace FinalProject.Board
                 emission.enabled = available;
             }
 
-            if (m_CenterRenderer != null)
+            if (m_Center != null)
             {
-                if (kind != PowerUpKind.None && taken)
-                {
-                    m_Block ??= new MaterialPropertyBlock();
-                    m_Block.SetColor(k_BaseColorId, m_TakenColor);
-                    m_CenterRenderer.SetPropertyBlock(m_Block);
-                }
+                if (available)
+                    m_Center.SetColor(kind == PowerUpKind.Invisibility ? m_InvisibilityColor : m_ImmunityColor);
                 else
-                    m_CenterRenderer.SetPropertyBlock(null);
+                    m_Center.SetOff(true);
             }
         }
 

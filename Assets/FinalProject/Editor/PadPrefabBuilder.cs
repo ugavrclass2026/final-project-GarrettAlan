@@ -17,7 +17,8 @@ namespace FinalProject.Editor
     /// pictures (Materials/PowerUps, from <see cref="PowerUpBuilder.EnsureMaterial"/>). The three prefabs (Prefabs/Pads) are
     /// created only if missing and never overwritten: they can be edited by hand, and placed pads in
     /// the Board Extras prefab keep their overrides (each launch pad's Target). Delete a prefab to get
-    /// a fresh one.
+    /// a fresh one. Exception: every run sets each prefab's Center to its colored material and adds
+    /// its <see cref="PadCenter"/> (<see cref="UpdateCenters"/>), so prefabs made before that get it.
     ///
     /// Sizes are board meters (the pads sit under the board, which tiny mode scales up by S).
     /// </summary>
@@ -32,7 +33,7 @@ namespace FinalProject.Editor
 
         // Colors picked from the mockup (Garrett, 2026-12-07).
         static readonly Color k_DiskColor = Hex(0x8C8C8C);
-        static readonly Color k_CenterColor = Hex(0xA8A8A8);
+        static readonly Color k_InvisibilityColor = Hex(0xED4799); // Alan's invisibility pink (PowerUpPad recolors it per power)
         static readonly Color k_LaunchColor = Hex(0x3CF06E);
         static readonly Color k_TeleportColor = Hex(0xFFD23C);
 
@@ -78,7 +79,10 @@ namespace FinalProject.Editor
             var dotTexture = WriteTexture("PadParticle", DrawDot(), false);
 
             var disk = LitMaterial("PadDisk", k_DiskColor);
-            var center = LitMaterial("PadCenter", k_CenterColor);
+            // Centers in the icon's color (Garrett, 2026-12-07); PadCenter grays them while a pad is off.
+            var launchCenter = LitMaterial("PadCenterLaunch", k_LaunchColor);
+            var teleportCenter = LitMaterial("PadCenterTeleport", k_TeleportColor);
+            var powerUpCenter = LitMaterial("PadCenterPowerUp", k_InvisibilityColor);
             var launchIcon = IconMaterial("PadIconLaunch", launchTexture, k_LaunchColor);
             var teleportIcon = IconMaterial("PadIconTeleport", teleportTexture, k_TeleportColor);
             var particle = ParticleMaterial("PadParticle", dotTexture);
@@ -89,19 +93,22 @@ namespace FinalProject.Editor
             var made = 0;
             if (AssetDatabase.LoadAssetAtPath<GameObject>(LaunchPadPath) == null)
             {
-                SavePrefab(BuildPad("LaunchPad", true, disk, center, launchIcon, particle, k_LaunchColor), LaunchPadPath);
+                SavePrefab(BuildPad("LaunchPad", true, disk, launchCenter, launchIcon, particle, k_LaunchColor), LaunchPadPath);
                 made++;
             }
             if (AssetDatabase.LoadAssetAtPath<GameObject>(TeleportPadPath) == null)
             {
-                SavePrefab(BuildPad("TeleportPad", false, disk, center, teleportIcon, particle, k_TeleportColor), TeleportPadPath);
+                SavePrefab(BuildPad("TeleportPad", false, disk, teleportCenter, teleportIcon, particle, k_TeleportColor), TeleportPadPath);
                 made++;
             }
             if (AssetDatabase.LoadAssetAtPath<GameObject>(PowerUpPadPath) == null)
             {
-                SavePrefab(BuildPowerUpPad(disk, center, invisibilityIcon, immunityIcon, particle), PowerUpPadPath);
+                SavePrefab(BuildPowerUpPad(disk, powerUpCenter, invisibilityIcon, immunityIcon, particle), PowerUpPadPath);
                 made++;
             }
+            UpdateCenters(LaunchPadPath, launchCenter);
+            UpdateCenters(TeleportPadPath, teleportCenter);
+            UpdateCenters(PowerUpPadPath, powerUpCenter);
             Debug.Log($"[PadPrefabBuilder] Pad textures and materials updated; {made} pad prefab(s) created in {PrefabFolder} (existing ones are kept).");
         }
 
@@ -117,8 +124,8 @@ namespace FinalProject.Editor
             Part(PrimitiveType.Cylinder, "Disk", root.transform, disk,
                 Vector3.zero, new Vector3(k_DiskDiameter, k_DiskThickness * 0.5f, k_DiskDiameter));
             // A hair taller than the disk on both faces, so the two never flicker against each other.
-            Part(PrimitiveType.Cylinder, "Center", root.transform, center,
-                new Vector3(0f, 0.0001f, 0f), new Vector3(k_CenterDiameter, k_DiskThickness * 0.6f, k_CenterDiameter));
+            var padCenter = Part(PrimitiveType.Cylinder, "Center", root.transform, center,
+                new Vector3(0f, 0.0001f, 0f), new Vector3(k_CenterDiameter, k_DiskThickness * 0.6f, k_CenterDiameter)).AddComponent<PadCenter>();
             var iconGo = Part(PrimitiveType.Quad, "Icon", root.transform, icon,
                 new Vector3(0f, k_IconHeight, 0f), Vector3.one * k_IconSize);
             var padIcon = iconGo.AddComponent<PadIcon>();
@@ -139,6 +146,7 @@ namespace FinalProject.Editor
                 var pad = root.AddComponent<TeleportPad>();
                 var so = new SerializedObject(pad);
                 so.FindProperty("m_Icon").objectReferenceValue = padIcon;
+                so.FindProperty("m_Center").objectReferenceValue = padCenter;
                 so.FindProperty("m_Particles").objectReferenceValue = particles;
                 so.ApplyModifiedPropertiesWithoutUndo();
             }
@@ -168,7 +176,7 @@ namespace FinalProject.Editor
             var so = new SerializedObject(pad);
             so.FindProperty("m_Icon").objectReferenceValue = iconGo;
             so.FindProperty("m_IconRenderer").objectReferenceValue = iconGo.GetComponent<Renderer>();
-            so.FindProperty("m_CenterRenderer").objectReferenceValue = centerGo.GetComponent<Renderer>();
+            so.FindProperty("m_Center").objectReferenceValue = centerGo.AddComponent<PadCenter>();
             so.FindProperty("m_Particles").objectReferenceValue = particles;
             so.FindProperty("m_InvisibilityIcon").objectReferenceValue = invisibilityIcon;
             so.FindProperty("m_ImmunityIcon").objectReferenceValue = immunityIcon;
@@ -177,6 +185,59 @@ namespace FinalProject.Editor
             foreach (var t in root.GetComponentsInChildren<Transform>(true))
                 t.gameObject.layer = 2; // Ignore Raycast, as the other pads
             return root;
+        }
+
+        /// <summary>
+        /// Gives an existing pad prefab's Center the colored material and a <see cref="PadCenter"/>, and
+        /// hands that to its TeleportPad / PowerUpPad. Leaves everything else as it was; saves only on a change.
+        /// </summary>
+        static void UpdateCenters(string path, Material material)
+        {
+            var root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                var center = root.transform.Find("Center");
+                if (center == null)
+                {
+                    Debug.LogWarning($"[PadPrefabBuilder] {path} has no Center child; its center keeps its look.");
+                    return;
+                }
+                var changed = false;
+                var renderer = center.GetComponent<Renderer>();
+                if (renderer != null && renderer.sharedMaterial != material)
+                {
+                    renderer.sharedMaterial = material;
+                    changed = true;
+                }
+                if (!center.TryGetComponent<PadCenter>(out var padCenter))
+                {
+                    padCenter = center.gameObject.AddComponent<PadCenter>();
+                    changed = true;
+                }
+                MonoBehaviour pad = root.GetComponent<TeleportPad>();
+                if (pad == null)
+                    pad = root.GetComponent<PowerUpPad>();
+                if (pad != null)
+                {
+                    var so = new SerializedObject(pad);
+                    var property = so.FindProperty("m_Center");
+                    if (property != null && property.objectReferenceValue != padCenter)
+                    {
+                        property.objectReferenceValue = padCenter;
+                        so.ApplyModifiedPropertiesWithoutUndo();
+                        changed = true;
+                    }
+                }
+                if (changed)
+                {
+                    PrefabUtility.SaveAsPrefabAsset(root, path);
+                    Debug.Log($"[PadPrefabBuilder] {path}: Center set to {material.name}.");
+                }
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
         }
 
         static GameObject Part(PrimitiveType type, string name, Transform parent, Material material, Vector3 position, Vector3 scale)

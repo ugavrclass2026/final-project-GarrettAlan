@@ -8,7 +8,7 @@ namespace FinalProject.Board
     /// Teleport pad (Task 31, design §5.8). When this headset's tiny player steps into the pad's 1 cm
     /// center, they move at once (no effect) to the center of another teleport pad, picked at random
     /// from <see cref="All"/>. The pad they arrive at turns off for <see cref="m_CooldownSeconds"/>
-    /// (particles stop, icon gray) so they can't bounce straight back. Pads fire only when the player
+    /// (particles stop, icon and center gray) so they can't bounce straight back. Pads fire only when the player
     /// steps in, never while they stand there.
     ///
     /// Nothing is networked: this headset moves its own player and runs its own cooldowns; the avatar
@@ -31,6 +31,7 @@ namespace FinalProject.Board
 
         [Header("Look (set by the pad prefab)")]
         [SerializeField] PadIcon m_Icon;
+        [SerializeField] PadCenter m_Center;
         [SerializeField] ParticleSystem m_Particles;
 
         bool m_WasInside;
@@ -83,6 +84,8 @@ namespace FinalProject.Board
             m_ShownCooling = cooling;
             if (m_Icon != null)
                 m_Icon.SetDimmed(cooling);
+            if (m_Center != null)
+                m_Center.SetOff(cooling);
             if (m_Particles != null)
             {
                 var emission = m_Particles.emission;
