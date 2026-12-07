@@ -50,6 +50,16 @@ namespace FinalProject
         [Tooltip("During a game, giants don't see hiders' live avatars, only the pings. Off = live avatars and pings.")]
         public bool HideHidersFromGiants = false;
 
+        [Header("Hand cutaway (Task 28)")]
+        [Tooltip("Table meters. On a giant's headset, towers, roofs and balconies within this distance of the point HandCutawayForward in front of each palm are hidden, so the giant sees inside: a hole opens as the hand nears a wall and reaches this radius once that point touches it. 0 = off.")]
+        [Min(0f)] public float HandCutawayRadius = 0.14f;
+
+        [Tooltip("Table meters. How far in front of the palm (along the hand's or controller's pointing direction) each hole is centered.")]
+        public float HandCutawayForward = 0.08f;
+
+        [Tooltip("Table meters. Width of the faded (dithered) rim at the outside of each hole; the rest of the hole is fully open. Capped at HandCutawayRadius.")]
+        [Min(0f)] public float HandCutawayEdge = 0.03f;
+
         static TableTopSettings s_Instance;
 
         /// <summary>The settings asset from Resources, or defaults (with a warning) if it is missing.</summary>

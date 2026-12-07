@@ -4,6 +4,7 @@ using FinalProject.Board;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using Oculus.Interaction;
 using Oculus.Interaction.Grab;
@@ -35,7 +36,13 @@ namespace FinalProject.Editor
     ///   - <see cref="BoardVisibility"/> on the root (hidden until this headset is aligned);
     ///   - the balconies in <see cref="k_Balconies"/>: an instance of the tower's balcony prefab
     ///     (<see cref="BalconyPrefabBuilder"/>) as a child of the chosen floor, at zero position and
-    ///     rotation 0 or 180 about the floor's Z (its up axis).
+    ///     rotation 0 or 180 about the floor's Z (its up axis);
+    ///   - the hand cutaway (Task 28): <see cref="HandCutaway"/> on the root, and every renderer that
+    ///     <see cref="HandCutawayTargets"/> picks (towers with their roofs and balconies, house roofs)
+    ///     switched to a twin of its material on the <see cref="CutawayShaderName"/> shader, saved in
+    ///     <see cref="CutawayMaterialFolder"/> as "&lt;material&gt;_Cutaway.mat" with the original's
+    ///     texture and values. The original materials (inside the FBX files) are unchanged and still
+    ///     used by everything else.
     /// Nothing on the board is static-batched: the board moves with the anchor and scales for tiny mode.
     ///
     /// Liftable pieces: the graybox board (Task 5) had eight liftable roofs; the city has none yet
@@ -48,6 +55,8 @@ namespace FinalProject.Editor
         public const string PrefabPath = "Assets/FinalProject/Prefabs/Board.prefab";
         public const string CityModelPath = "Assets/FinalProject/Models/City/City.fbx";
         public const string WalkableLayerName = "BoardWalkable";
+        public const string CutawayShaderName = "FinalProject/Hand Cutaway Lit";
+        public const string CutawayMaterialFolder = "Assets/FinalProject/Materials/Cutaway";
 
         /// <summary>
         /// VelNet scene network ids of liftable pieces are this plus the piece's index. VelNet needs a
@@ -121,6 +130,7 @@ namespace FinalProject.Editor
                 var root = new GameObject("Board");
                 SceneManager.MoveGameObjectToScene(root, preview);
                 root.AddComponent<BoardVisibility>();
+                root.AddComponent<HandCutaway>();
 
                 // A plain copy, not a model prefab instance: the board prefab owns its colliders and
                 // layers outright, and a rebuild always starts from the current model.
@@ -163,6 +173,7 @@ namespace FinalProject.Editor
 
                 AddBorderColliders(root.transform);
                 var balconies = AddBalconies(city.transform);
+                var cutawayRenderers = ApplyHandCutawayMaterials(city.transform, out var cutawayMaterials);
 
                 EnsureFolder(System.IO.Path.GetDirectoryName(PrefabPath).Replace('\\', '/'));
                 var prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out var saved);
@@ -175,13 +186,78 @@ namespace FinalProject.Editor
                 var bridges = FindChild(city.transform, "Bridges");
                 Debug.Log($"[BoardBuilder] Built {PrefabPath} from {CityModelPath}: " +
                           $"{(buildings != null ? buildings.childCount : 0)} buildings, {(bridges != null ? bridges.childCount : 0)} bridges, " +
-                          $"{colliders} mesh colliders ({collisionMeshes} collision-only meshes with stair ramps), {walkableParts} walkable parts on '{WalkableLayerName}', {balconies} balconies.");
+                          $"{colliders} mesh colliders ({collisionMeshes} collision-only meshes with stair ramps), {walkableParts} walkable parts on '{WalkableLayerName}', {balconies} balconies, " +
+                          $"hand cutaway on {cutawayRenderers} renderers ({cutawayMaterials} materials).");
                 return prefab;
             }
             finally
             {
                 EditorSceneManager.ClosePreviewScene(preview);
             }
+        }
+
+        /// <summary>
+        /// Hand cutaway (Task 28): gives every renderer under <paramref name="city"/> that
+        /// <see cref="HandCutawayTargets.IsTarget"/> picks (balcony instances included, as overrides)
+        /// the cutaway twin of each of its materials. Returns the number of renderers changed.
+        /// </summary>
+        static int ApplyHandCutawayMaterials(Transform city, out int materialCount)
+        {
+            materialCount = 0;
+            var shader = Shader.Find(CutawayShaderName);
+            if (shader == null)
+            {
+                Debug.LogError($"[BoardBuilder] Shader '{CutawayShaderName}' not found (Shaders/HandCutawayLit.shader); towers keep their plain materials.");
+                return 0;
+            }
+            EnsureFolder(CutawayMaterialFolder);
+
+            var twins = new Dictionary<string, Material>();
+            var renderers = 0;
+            foreach (var renderer in city.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (!HandCutawayTargets.IsTarget(renderer.transform))
+                    continue;
+                var materials = renderer.sharedMaterials;
+                for (var i = 0; i < materials.Length; i++)
+                    if (materials[i] != null)
+                        materials[i] = CutawayTwin(materials[i], shader, twins);
+                renderer.sharedMaterials = materials;
+                renderers++;
+            }
+            AssetDatabase.SaveAssets();
+            materialCount = twins.Count;
+            return renderers;
+        }
+
+        /// <summary>
+        /// The cutaway twin of <paramref name="original"/>: same properties and keywords on the cutaway
+        /// shader, AlphaTest queue. Updated in place on every rebuild (by name), so its GUID is stable
+        /// and a changed city material carries over.
+        /// </summary>
+        static Material CutawayTwin(Material original, Shader shader, Dictionary<string, Material> twins)
+        {
+            if (original.shader == shader)
+                return original;
+            if (twins.TryGetValue(original.name, out var twin))
+                return twin;
+
+            var path = $"{CutawayMaterialFolder}/{original.name}_Cutaway.mat";
+            twin = AssetDatabase.LoadAssetAtPath<Material>(path);
+            var created = twin == null;
+            if (created)
+                twin = new Material(shader);
+            else
+                twin.shader = shader;
+            twin.CopyPropertiesFromMaterial(original); // values, textures and keywords (both are URP Lit's properties)
+            twin.renderQueue = (int)RenderQueue.AlphaTest;
+            twin.name = original.name + "_Cutaway";
+            if (created)
+                AssetDatabase.CreateAsset(twin, path);
+            else
+                EditorUtility.SetDirty(twin);
+            twins[original.name] = twin;
+            return twin;
         }
 
         /// <summary>
