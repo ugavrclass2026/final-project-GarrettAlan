@@ -28,8 +28,15 @@ namespace FinalProject.Players
     [DisallowMultipleComponent]
     public sealed class HideAndSeekGame : SyncState
     {
-        /// <summary>VelNet scene network id (unique, non-zero, the same on every build; roofs use 100–199).</summary>
-        public const int SceneNetworkId = 10;
+        /// <summary>
+        /// VelNet scene network id (unique, non-zero, the same on every build). At least 100: VelNet's
+        /// Editor check (EditorUtils.CheckDuplicateNetworkIds, run after every script reload) renumbers
+        /// scene ids below 100 to the first free id from 100, which made builds disagree. 100–199 are
+        /// the liftable pieces' (BoardBuilder.FirstRoofSceneNetworkId). static readonly, not const: a const
+        /// is copied into the Editor assembly at compile time, and Unity didn't recompile the scene builder
+        /// when it changed, so a rebuilt scene still got the old id.
+        /// </summary>
+        public static readonly int SceneNetworkId = 200;
 
         public enum EndReason : byte
         {

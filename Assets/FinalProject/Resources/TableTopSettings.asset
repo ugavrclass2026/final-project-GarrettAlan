@@ -15,7 +15,8 @@ MonoBehaviour:
   Scale: 45
   PickRadius: 0.03
   GrowHoldSeconds: 1
-  TinyMoveSpeed: 2
+  TinyMoveSpeed: 5
+  TinyAirControl: 8
   SnapTurnDegrees: 45
   AvatarSendRateHz: 30
   FadeSeconds: 0.25

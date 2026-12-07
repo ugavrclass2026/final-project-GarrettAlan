@@ -22,8 +22,11 @@ namespace FinalProject
         [Tooltip("How long the grow button must be held (seconds).")]
         public float GrowHoldSeconds = 1f;
 
-        [Tooltip("Tiny-mode joystick speed in meters per second at human scale.")]
-        public float TinyMoveSpeed = 2f;
+        [Tooltip("Tiny-mode joystick speed in meters per second at human scale, on the ground and (with air control) in the air. Applied every frame while tiny, so it can be tuned in Play mode.")]
+        public float TinyMoveSpeed = 5f;
+
+        [Tooltip("Tiny-mode steering in the air (per second): how fast the horizontal velocity turns toward the stick direction at TinyMoveSpeed while jumping or falling. 0 = no steering in the air (Meta's default: the stick does nothing off the ground).")]
+        public float TinyAirControl = 8f;
 
         [Tooltip("Tiny-mode snap-turn angle (degrees).")]
         public float SnapTurnDegrees = 45f;

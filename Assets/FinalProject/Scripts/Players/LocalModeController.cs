@@ -24,6 +24,11 @@ namespace FinalProject.Players
     /// Grow: the reverse. The rig goes back to its saved pose before the board goes back on the table,
     /// because the spatial anchor that pins the board lives under the rig's tracking space.
     ///
+    /// Tiny movement: <see cref="TableTopSettings.TinyMoveSpeed"/> sets the stick speed (re-applied every
+    /// frame, so editing the settings asset in Play mode takes effect at once) and
+    /// <see cref="TableTopSettings.TinyAirControl"/> lets the stick steer while jumping or falling, which
+    /// Meta's locomotor doesn't do on its own (it ignores the stick off the ground).
+    ///
     /// Triggers: <see cref="TryShrink"/> (ShrinkFigure calls it when the player lets go of A while pointing at a street), hold right B to grow. Editor/debug:
     /// F7 shrinks at <see cref="m_DebugBoardPoint"/> (no controller check), hold G to grow.
     /// </summary>
@@ -88,6 +93,7 @@ namespace FinalProject.Players
         Pose m_SavedRigPose;
         Vector3 m_TinyStartFeet;
         FirstPersonLocomotor m_Locomotor;
+        FirstPersonLocomotor m_AirControlLocomotor; // the locomotor OnLocomotionEventHandled is subscribed to
         MetaCharacterController m_Character;
         Color m_SavedBackground;
         float m_GrowHeld;
@@ -110,12 +116,16 @@ namespace FinalProject.Players
         {
             if (Instance == this)
                 Instance = null;
+            if (m_AirControlLocomotor != null)
+                m_AirControlLocomotor.WhenLocomotionEventHandled -= OnLocomotionEventHandled;
         }
 
         void Update()
         {
             var keyboard = Keyboard.current;
             GuardAgainstFalling();
+            if (Mode == PlayerMode.Tiny)
+                ApplyTinySpeed(TableTopSettings.Instance);
 
             if (keyboard != null && keyboard.f7Key.wasPressedThisFrame && Mode == PlayerMode.Giant)
             {
@@ -366,10 +376,14 @@ namespace FinalProject.Players
                 return;
             }
 
-            // Top speed with full stick is Acceleration * SpeedFactor / GroundDamping (velocity added each
-            // frame, damped each frame), so pick SpeedFactor for the wanted speed. Tune on the headset.
-            if (locomotor.Acceleration > 0f)
-                locomotor.SpeedFactor = settings.TinyMoveSpeed * locomotor.GroundDamping / locomotor.Acceleration;
+            ApplyTinySpeed(settings);
+            if (m_AirControlLocomotor != locomotor)
+            {
+                if (m_AirControlLocomotor != null)
+                    m_AirControlLocomotor.WhenLocomotionEventHandled -= OnLocomotionEventHandled;
+                locomotor.WhenLocomotionEventHandled += OnLocomotionEventHandled;
+                m_AirControlLocomotor = locomotor;
+            }
 
             // Meta's Locomotor prefab collides only with Default, TransparentFX, Ignore Raycast and Water
             // (mask 23). The city's streets and sidewalks are on BoardWalkable, so without this the tiny
@@ -387,6 +401,44 @@ namespace FinalProject.Players
             m_TinyStartFeet = feet;
             PlaceCharacterAt(feet, rotation);
             locomotor.EnableMovement();
+        }
+
+        /// <summary>
+        /// Top speed with full stick on the ground is Acceleration * SpeedFactor / GroundDamping (velocity
+        /// added each frame, damped each frame), so pick SpeedFactor for TinyMoveSpeed. Running uses
+        /// Meta's separate RunningSpeedFactor, untouched.
+        /// </summary>
+        void ApplyTinySpeed(TableTopSettings settings)
+        {
+            if (m_Locomotor != null && m_Locomotor.Acceleration > 0f)
+                m_Locomotor.SpeedFactor = settings.TinyMoveSpeed * m_Locomotor.GroundDamping / m_Locomotor.Acceleration;
+        }
+
+        /// <summary>
+        /// Air control. Meta's locomotor adds stick velocity only while grounded and not rising; at
+        /// those times this turns the horizontal velocity toward the stick direction at TinyMoveSpeed,
+        /// at rate TinyAirControl per second. With the stick released the jump keeps its momentum.
+        /// </summary>
+        void OnLocomotionEventHandled(LocomotionEvent locomotionEvent, Pose pose)
+        {
+            if (Mode != PlayerMode.Tiny || m_Locomotor == null
+                || locomotionEvent.Translation != LocomotionEvent.TranslationType.Velocity)
+                return;
+            var velocity = m_Locomotor.Velocity;
+            if (m_Locomotor.IsGrounded && velocity.y <= 0f)
+                return; // on the ground Meta's locomotor already moved us
+            var settings = TableTopSettings.Instance;
+            if (settings.TinyAirControl <= 0f)
+                return;
+
+            var stick = locomotionEvent.Pose.position;
+            var direction = Vector3.ProjectOnPlane(stick, Vector3.up);
+            if (direction.sqrMagnitude < 1e-6f)
+                return;
+            var target = direction.normalized * (Mathf.Min(1f, stick.magnitude) * settings.TinyMoveSpeed);
+            var horizontal = new Vector3(velocity.x, 0f, velocity.z);
+            horizontal = Vector3.Lerp(horizontal, target, 1f - Mathf.Exp(-settings.TinyAirControl * Time.deltaTime));
+            m_Locomotor.Velocity = new Vector3(horizontal.x, velocity.y, horizontal.z);
         }
 
         void RestoreSwitchedOff()
