@@ -1,5 +1,6 @@
 using System.Collections;
 using FinalProject.Anchoring;
+using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using VelNet;
@@ -66,6 +67,22 @@ namespace FinalProject.Players
         /// <summary>When this headset learned the current game started (unscaled time); HiderPings counts from it.</summary>
         public float StartedAtLocal => m_StartedAt;
 
+        /// <summary>
+        /// The first <see cref="TableTopSettings.GameCountdownSeconds"/> of a game (Task 27): everyone is
+        /// already locked into their mode, but hiders are invisible to giants, nobody can be caught and
+        /// there are no pings, so hiders can get away and hide. Each headset counts from when it learned
+        /// the game started.
+        /// </summary>
+        public bool IsCountdown => IsRunning && Time.unscaledTime - m_StartedAt < CountdownSeconds;
+
+        /// <summary>True once the countdown is over and the giant may seek: catching and pings are on.</summary>
+        public bool IsSeeking => IsRunning && !IsCountdown;
+
+        /// <summary>When seeking started (or will start) on this headset (unscaled time); HiderPings counts from it.</summary>
+        public float SeekStartedAtLocal => m_StartedAt + CountdownSeconds;
+
+        static float CountdownSeconds => Mathf.Max(0f, TableTopSettings.Instance.GameCountdownSeconds);
+
         /// <summary>How far the start/end hold has got, 0 to 1 (StatusHud draws it).</summary>
         public float HoldProgress => m_HoldFired ? 0f : Mathf.Clamp01(m_Held / Mathf.Max(0.01f, m_HoldSeconds));
 
@@ -76,6 +93,10 @@ namespace FinalProject.Players
         string m_Refusal;
         float m_RefusalUntil;
         LocalModeController m_HookedController;
+        TextMeshPro m_Banner;
+        Transform m_Head;
+        int m_LastCountdownSecond = -1;
+        bool m_GoShown;
 
         protected override void Awake()
         {
@@ -100,6 +121,99 @@ namespace FinalProject.Players
             HandleHold();
             if (IsRunning && IsMine)
                 CheckForEnd();
+        }
+
+        void LateUpdate() => UpdateBanner();
+
+        // ---------------------------------------------------------------- countdown banner (Task 27)
+
+        /// <summary>
+        /// Big text in front of every player: "Game starting in N" through the countdown (a tick buzz each
+        /// second), then "Game has started!" for a couple of seconds (a strong buzz), and the result when a
+        /// game ends. It follows the head lazily, a meter ahead and a little above eye level, so it doesn't
+        /// cover the table or the street.
+        /// </summary>
+        void UpdateBanner()
+        {
+            if (m_Head == null && Camera.main != null)
+                m_Head = Camera.main.transform;
+            if (m_Banner == null)
+                m_Banner = CreateBanner();
+
+            var text = BannerText();
+            var show = text != null && m_Head != null;
+            if (m_Banner.gameObject.activeSelf != show)
+            {
+                m_Banner.gameObject.SetActive(show);
+                if (show)
+                    PlaceBanner(1f); // appear in front of the player, then follow smoothly
+            }
+            if (!show)
+                return;
+            m_Banner.text = text;
+            PlaceBanner(1f - Mathf.Exp(-4f * Time.unscaledDeltaTime));
+        }
+
+        string BannerText()
+        {
+            var tiny = LocalModeController.Instance != null && LocalModeController.Instance.Mode == PlayerMode.Tiny;
+            if (IsCountdown)
+            {
+                var left = Mathf.CeilToInt(SeekStartedAtLocal - Time.unscaledTime);
+                if (left != m_LastCountdownSecond)
+                {
+                    m_LastCountdownSecond = left;
+                    Buzz(0.25f, 0.06f);
+                }
+                m_GoShown = false;
+                return $"Game starting in <size=150%><b>{left}</b></size>\n<size=55%>" +
+                       (tiny ? "Run and hide! The giant can't see you yet" : "Hiders are hiding. No peeking!") + "</size>";
+            }
+            m_LastCountdownSecond = -1;
+            if (IsSeeking && Time.unscaledTime - SeekStartedAtLocal < 2.5f)
+            {
+                if (!m_GoShown)
+                {
+                    m_GoShown = true;
+                    Buzz(0.9f, 0.35f);
+                }
+                return "<color=#FF5555><b>Game has started!</b></color>\n<size=55%>" +
+                       (tiny ? "Don't get caught" : "Find them and grab them") + "</size>";
+            }
+            if (!IsRunning && Time.unscaledTime - m_EndedAt < 4f)
+                return ResultLine();
+            return null;
+        }
+
+        void PlaceBanner(float t)
+        {
+            var forward = Vector3.ProjectOnPlane(m_Head.forward, Vector3.up);
+            if (forward.sqrMagnitude < 1e-4f)
+                forward = Vector3.ProjectOnPlane(m_Head.up, Vector3.up); // looking straight down
+            forward.Normalize();
+            var target = m_Head.position + forward * 1f + Vector3.up * 0.12f;
+            var bannerTransform = m_Banner.transform;
+            bannerTransform.position = Vector3.Lerp(bannerTransform.position, target, t);
+            var away = bannerTransform.position - m_Head.position;
+            away.y = 0f;
+            if (away.sqrMagnitude > 1e-6f)
+                bannerTransform.rotation = Quaternion.LookRotation(away, Vector3.up); // TMP reads facing away from the viewer
+        }
+
+        TextMeshPro CreateBanner()
+        {
+            var bannerObject = new GameObject("Game Banner");
+            bannerObject.transform.SetParent(transform, false);
+            var banner = bannerObject.AddComponent<TextMeshPro>();
+            banner.fontSize = 0.6f;
+            banner.alignment = TextAlignmentOptions.Center;
+            banner.textWrappingMode = TextWrappingModes.NoWrap;
+            banner.rectTransform.sizeDelta = new Vector2(1.5f, 0.5f);
+            banner.color = Color.white;
+            banner.outlineWidth = 0.15f;
+            banner.outlineColor = new Color32(0, 0, 0, 200);
+            bannerObject.SetActive(false);
+            return banner;
         }
 
         // ---------------------------------------------------------------- locking
@@ -209,8 +323,8 @@ namespace FinalProject.Players
 
         void CheckForEnd()
         {
-            if (Time.unscaledTime - m_StartedAt < m_StartGraceSeconds)
-                return;
+            if (Time.unscaledTime - SeekStartedAtLocal < m_StartGraceSeconds)
+                return; // not during the countdown, nor right after it while modes settle
             CountPlayers(out var hiding, out var giants, out var transitioning);
             if (transitioning > 0)
                 return; // someone is mid-grow (just caught); decide once they've landed
@@ -247,6 +361,8 @@ namespace FinalProject.Players
             if (!IsRunning && Time.unscaledTime - m_EndedAt < m_ResultSeconds)
                 return ResultLine();
             CountPlayers(out var hiding, out _, out _);
+            if (IsCountdown)
+                return $"<color=#FFD27F>Starting in {Mathf.CeilToInt(SeekStartedAtLocal - Time.unscaledTime)} s: {hiding} hiding</color>  <color=#AAAAAA>hold X to cancel</color>" + HoldBar();
             if (IsRunning)
                 return $"<color=#FF5555>Game on: {hiding} hiding</color>  <color=#AAAAAA>hold X to end</color>" + HoldBar();
             return hiding > 0
@@ -261,6 +377,8 @@ namespace FinalProject.Players
                 return ResultLine();
             if (!IsRunning)
                 return null;
+            if (IsCountdown)
+                return $"<color=#FFD27F>Hide! Seeking starts in {Mathf.CeilToInt(SeekStartedAtLocal - Time.unscaledTime)} s</color>";
             var line = "<color=#FF5555>Game on! Hide, don't get caught</color>";
             var pings = HiderPings.Instance;
             if (pings != null && pings.SecondsToNextPing >= 0f)
@@ -290,18 +408,18 @@ namespace FinalProject.Players
                    new string('|', (cells - filled) * 2) + "</color>";
         }
 
-        static void Buzz()
+        static void Buzz(float amplitude = 0.6f, float seconds = 0.3f)
         {
             var host = Instance;
             if (host != null)
-                host.StartCoroutine(BuzzRoutine());
+                host.StartCoroutine(BuzzRoutine(amplitude, seconds));
         }
 
-        static IEnumerator BuzzRoutine()
+        static IEnumerator BuzzRoutine(float amplitude, float seconds)
         {
-            OVRInput.SetControllerVibration(1f, 0.6f, OVRInput.Controller.LTouch);
-            OVRInput.SetControllerVibration(1f, 0.6f, OVRInput.Controller.RTouch);
-            yield return new WaitForSecondsRealtime(0.3f);
+            OVRInput.SetControllerVibration(1f, amplitude, OVRInput.Controller.LTouch);
+            OVRInput.SetControllerVibration(1f, amplitude, OVRInput.Controller.RTouch);
+            yield return new WaitForSecondsRealtime(seconds);
             OVRInput.SetControllerVibration(0f, 0f, OVRInput.Controller.LTouch);
             OVRInput.SetControllerVibration(0f, 0f, OVRInput.Controller.RTouch);
         }

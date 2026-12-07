@@ -12,16 +12,17 @@ namespace FinalProject.Players
     /// <summary>
     /// Giants catch tiny players by grabbing them (Task 24, design §5.7).
     ///
-    /// Giant side (this headset is a giant and aligned): when a hand closes (bare hand: pinch or fist;
-    /// controller: grip or trigger, the same gestures that lift a roof), the grab point (between thumb
-    /// and index tips for a pinch, the palm for a fist or controller) is tested against every tiny
-    /// player with <see cref="TinyPlayerPicker"/>. Only the moment the hand closes counts, so sweeping
-    /// a closed hand (or a held roof) through the street catches nobody. With
-    /// <see cref="m_RequireClearReach"/> the hand must also reach the player without passing through
-    /// a building: nothing may block the line from the player's chest to the grab point, nor from the
-    /// grab point back to the wrist. So a hider inside a tower is safe from a hand pushed through its
-    /// walls, floors or roof; the giant has to find a way in, e.g. through a window or an open roof. A catch sends <see cref="TableTopAvatarSync.SendCaught"/>
-    /// to the tiny player's headset; the giant's controller buzzes and "Caught!" pops up over them.
+    /// Giant side (this headset is a giant and aligned, and no game countdown is running): when a hand
+    /// closes (bare hand: pinch or fist; controller: grip or trigger, at least 60%), it catches for
+    /// <see cref="m_GrabWindowSeconds"/> (0.3 s) whoever is under its grab point: between the thumb and
+    /// index tips for a pinch or a controller (the front of the controller), the palm for a fist. A hider
+    /// is under it per <see cref="TinyPlayerPicker"/> (radius <see cref="TableTopSettings.PickRadius"/>).
+    /// Sweeping an already-closed hand catches nobody: the window opens only as the hand closes.
+    /// Buildings and the street don't block a grab (<see cref="m_RequireClearReach"/> off since
+    /// 7 Dec 2026, Task 27), so hiders inside towers can be caught too. A hider within reach of an open
+    /// or closed hand flashes white (<see cref="IsInReach"/>, drawn by TableTopAvatarView). A catch sends
+    /// <see cref="TableTopAvatarSync.SendCaught"/> to the tiny player's headset; the giant's controller
+    /// buzzes and "Caught!" pops up over them.
     ///
     /// Tiny side: when this headset's own avatar is caught, "Caught!" shows in front of the player and
     /// both controllers buzz; after <see cref="m_CaughtMessageSeconds"/> the player grows back out to
@@ -45,11 +46,15 @@ namespace FinalProject.Players
 
         [Header("Grab")]
         [Tooltip("Closure (0..1: pinch strength, fist curl, or controller grip/trigger) at which a hand counts as closing on a player.")]
-        [SerializeField, Range(0.1f, 1f)] float m_CloseThreshold = 0.8f;
+        [SerializeField, Range(0.1f, 1f)] float m_CloseThreshold = 0.6f;
         [Tooltip("Closure below which the hand counts as open again (must open before the next grab).")]
-        [SerializeField, Range(0f, 0.9f)] float m_OpenThreshold = 0.4f;
-        [Tooltip("On: a hand can't catch through a roof or wall (line of sight from the player's chest to the grab point and from there to the wrist).")]
-        [SerializeField] bool m_RequireClearReach = true;
+        [SerializeField, Range(0f, 0.9f)] float m_OpenThreshold = 0.3f;
+        [Tooltip("After a hand closes it keeps catching for this long, so a hand that closes a moment before it arrives still catches. Sweeping an already-closed hand doesn't (the window opens only when the hand closes).")]
+        [SerializeField] float m_GrabWindowSeconds = 0.3f;
+        [Tooltip("Off (default since 7 Dec 2026): buildings never block a grab, so hiders inside towers can be caught. On: nothing solid but the street may be between the player's chest and the grab point, or between the grab point and the wrist.")]
+        [SerializeField] bool m_RequireClearReach = false;
+        [Tooltip("Controllers, when the controller-driven hand has no finger joints: grab this far (m) ahead of the controller's anchor.")]
+        [SerializeField] float m_ControllerGrabForward = 0.05f;
         [Tooltip("Seconds before the same tiny player can be caught again (the catch message is still on its way).")]
         [SerializeField] float m_SamePlayerCooldown = 3f;
 
@@ -66,7 +71,15 @@ namespace FinalProject.Players
             public IHand Hand;
             public Transform Anchor;
             public bool Closed = true; // must be seen open once before the first grab
+            public float WindowUntil;  // keeps catching until then after closing
+            public bool BlockBuzzed;   // one weak buzz per grab when the reach is blocked
         }
+
+        // Which tiny player each hand could catch right now (-1 none); TableTopAvatarView flashes them.
+        static readonly int[] s_InReach = { -1, -1 };
+
+        /// <summary>True when this headset's giant has a hand close enough to catch this player right now (Task 27).</summary>
+        public static bool IsInReach(int userId) => userId >= 0 && (s_InReach[0] == userId || s_InReach[1] == userId);
 
         readonly HandSlot[] m_Hands =
         {
@@ -80,6 +93,7 @@ namespace FinalProject.Players
 
         Transform m_RigRoot;
         bool m_RigSearched;
+        int m_ReachMask = ~(1 << 2);
         bool m_BeingCaught;
 
         TextMeshPro m_Label;
@@ -97,6 +111,11 @@ namespace FinalProject.Players
             if (m_ModeController == null)
                 m_ModeController = FindAnyObjectByType<LocalModeController>();
             m_Label = CreateLabel();
+            // The reach check never counts the street (Task 27): a hand pinching a figure ends up at or just
+            // below the street surface. Ignore Raycast (2) is left out too (markers, the shrink figure).
+            var walkable = LayerMask.NameToLayer("BoardWalkable");
+            if (walkable >= 0)
+                m_ReachMask &= ~(1 << walkable);
         }
 
         void Start()
@@ -111,16 +130,23 @@ namespace FinalProject.Players
         {
             TableTopAvatarSync.Caught -= OnCaught;
             m_BeingCaught = false;
+            s_InReach[0] = s_InReach[1] = -1;
         }
 
         void Update()
         {
             var mode = m_ModeController != null ? m_ModeController.Mode : PlayerMode.Giant;
-            var active = mode == PlayerMode.Giant && m_Anchor != null && m_Anchor.IsAligned;
+            var game = HideAndSeekGame.Instance;
+            var countdown = game != null && game.IsCountdown; // nobody can be caught while hiders get away (Task 27)
+            var active = mode == PlayerMode.Giant && m_Anchor != null && m_Anchor.IsAligned && !countdown;
             if (!active)
             {
                 foreach (var slot in m_Hands)
+                {
                     slot.Closed = true; // a hand already closed when growing out mustn't count as a new grab
+                    slot.WindowUntil = 0f;
+                }
+                s_InReach[0] = s_InReach[1] = -1;
                 return;
             }
 
@@ -130,19 +156,31 @@ namespace FinalProject.Players
             if (keyboard != null && keyboard.f10Key.wasPressedThisFrame)
                 DebugCatchNearest();
 
-            foreach (var slot in m_Hands)
+            var settings = TableTopSettings.Instance;
+            CollectTinyCandidates(settings.Scale);
+            var now = Time.unscaledTime;
+            for (var i = 0; i < m_Hands.Length; i++)
             {
+                var slot = m_Hands[i];
                 var closure = Closure(slot, out var grabPoint, out var wrist);
+
+                // Who this hand could catch right now, open or closed: the hider flashes (TableTopAvatarView).
+                s_InReach[i] = grabPoint.HasValue ? PickAt(grabPoint.Value, wrist, out _, out _) : -1;
+
                 if (!slot.Closed && closure >= m_CloseThreshold)
                 {
                     slot.Closed = true;
-                    if (grabPoint.HasValue)
-                        TryCatchAt(grabPoint.Value, wrist, slot.Touch);
+                    slot.WindowUntil = now + m_GrabWindowSeconds;
+                    slot.BlockBuzzed = false;
                 }
                 else if (slot.Closed && closure < m_OpenThreshold)
                 {
                     slot.Closed = false;
+                    slot.WindowUntil = 0f;
                 }
+
+                if (slot.Closed && now <= slot.WindowUntil && grabPoint.HasValue && TryCatchAt(slot, grabPoint.Value, wrist))
+                    slot.WindowUntil = 0f; // caught: this grab is spent
             }
         }
 
@@ -189,7 +227,17 @@ namespace FinalProject.Players
             var controller = OVRInput.GetActiveControllerForHand(slot.Side);
             if (controller == OVRInput.Controller.LTouch || controller == OVRInput.Controller.RTouch)
             {
-                grabPoint = palm;
+                // Grab at the front of the controller, where players aim (Task 27): between the thumb and
+                // index tips of the hand wrapped around it (thumb on the face buttons, index on the trigger),
+                // not its palm, which sits back on the handle.
+                if (handValid &&
+                    hand.GetJointPose(HandJointId.HandThumbTip, out var thumbTip) &&
+                    hand.GetJointPose(HandJointId.HandIndexTip, out var indexTip))
+                    grabPoint = (thumbTip.position + indexTip.position) * 0.5f;
+                else if (slot.Anchor != null)
+                    grabPoint = slot.Anchor.position + slot.Anchor.forward * m_ControllerGrabForward;
+                else
+                    grabPoint = palm;
                 return Mathf.Max(OVRInput.Get(OVRInput.Axis1D.PrimaryHandTrigger, controller),
                                  OVRInput.Get(OVRInput.Axis1D.PrimaryIndexTrigger, controller));
             }
@@ -224,24 +272,39 @@ namespace FinalProject.Players
             return (c.Index + c.Middle + c.Ring + c.Pinky) * 0.25f;
         }
 
-        void TryCatchAt(Vector3 grabWorld, Vector3? wristWorld, OVRInput.Controller buzz)
+        /// <summary>
+        /// The tiny player this grab point would catch (from this frame's candidates), or -1. With
+        /// <see cref="m_RequireClearReach"/> on, a player behind a wall comes back as -1 with
+        /// <paramref name="blocker"/> set.
+        /// </summary>
+        int PickAt(Vector3 grabWorld, Vector3? wristWorld, out TableTopAvatarSync tiny, out string blocker)
         {
+            tiny = null;
+            blocker = null;
             var settings = TableTopSettings.Instance;
-            var grabAnchor = m_Anchor.WorldToAnchor(grabWorld);
+            if (!TinyPlayerPicker.TryPick(m_Anchor.WorldToAnchor(grabWorld), m_Candidates, settings.PickRadius, out var userId) ||
+                !PlayerRegistry.TryGet(userId, out tiny))
+                return -1;
+            if (m_RequireClearReach && !ClearReach(tiny, grabWorld, wristWorld, settings.Scale, out blocker))
+                return -1;
+            return userId;
+        }
 
-            CollectTinyCandidates(settings.Scale);
-            if (!TinyPlayerPicker.TryPick(grabAnchor, m_Candidates, settings.PickRadius, out var userId) ||
-                !PlayerRegistry.TryGet(userId, out var tiny))
-                return;
-
-            if (m_RequireClearReach && !ClearReach(tiny, grabWorld, wristWorld, settings.Scale, out var blocker))
+        /// <summary>Catches whoever this closed hand is on. True if a catch was sent.</summary>
+        bool TryCatchAt(HandSlot slot, Vector3 grabWorld, Vector3? wristWorld)
+        {
+            if (PickAt(grabWorld, wristWorld, out var tiny, out var blocker) < 0)
             {
-                Debug.Log($"[GiantCatcher] Grab on player {userId} blocked by {blocker} (hand went through it).", this);
-                StartCoroutine(Buzz(buzz, 0.25f, 0.08f));
-                return;
+                if (blocker != null && !slot.BlockBuzzed)
+                {
+                    slot.BlockBuzzed = true;
+                    Debug.Log($"[GiantCatcher] Grab on player {tiny.UserId} blocked by {blocker} (hand went through it).", this);
+                    StartCoroutine(Buzz(slot.Touch, 0.25f, 0.08f));
+                }
+                return false;
             }
-
             SendCatch(tiny);
+            return true;
         }
 
         void CollectTinyCandidates(float scale)
@@ -285,7 +348,7 @@ namespace FinalProject.Players
                 return false;
             var direction = delta.normalized;
             var count = Physics.RaycastNonAlloc(from + direction * endMargin, direction, m_Hits, length,
-                ~(1 << 2), QueryTriggerInteraction.Ignore);
+                m_ReachMask, QueryTriggerInteraction.Ignore);
             for (var i = 0; i < count; i++)
             {
                 var hit = m_Hits[i].collider;

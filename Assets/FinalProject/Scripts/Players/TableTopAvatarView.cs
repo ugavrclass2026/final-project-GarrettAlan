@@ -62,7 +62,7 @@ namespace FinalProject.Players
         float m_ShownLeftGrip, m_ShownRightGrip;
         HandCurls m_ShownLeftCurls, m_ShownRightCurls;
         MaterialPropertyBlock m_Block;
-        int m_AppliedColor = -1;
+        Color m_AppliedColor = new Color(-1f, -1f, -1f, -1f);
 
         void Awake()
         {
@@ -92,9 +92,12 @@ namespace FinalProject.Players
             var visible = anchor != null && m_Sync.HasState && !m_Sync.IsLocal && state.IsAligned &&
                           state.Mode != PlayerMode.Transitioning;
 
-            // Hide and seek (Task 26): optionally, during a game giants see hiders only through the pings.
-            if (visible && state.Mode == PlayerMode.Tiny && TableTopSettings.Instance.HideHidersFromGiants &&
-                HideAndSeekGame.Instance != null && HideAndSeekGame.Instance.IsRunning &&
+            // Hide and seek: hiders are invisible to giants during the countdown (Task 27), so the giant
+            // can't watch where they go; optionally (HideHidersFromGiants) for the whole game, so giants see
+            // them only through the pings (Task 26).
+            var game = HideAndSeekGame.Instance;
+            if (visible && state.Mode == PlayerMode.Tiny && game != null &&
+                (game.IsCountdown || (game.IsRunning && TableTopSettings.Instance.HideHidersFromGiants)) &&
                 (LocalModeController.Instance == null || LocalModeController.Instance.Mode == PlayerMode.Giant))
                 visible = false;
 
@@ -114,7 +117,8 @@ namespace FinalProject.Players
                 m_Visual.localScale = Vector3.one;
             }
 
-            ApplyColor(state.ColorIndex);
+            // A hider under the giant's hand, close enough to catch, flashes toward white (Task 27).
+            ApplyColor(state.ColorIndex, GiantCatcher.IsInReach(m_Sync.UserId));
 
             var snap = m_Sync.ConsumeSnapRequest() | reappeared; // non-short-circuit: always clear the request
             var t = snap ? 1f : 1f - Mathf.Exp(-k_SmoothingRate * Time.deltaTime);
@@ -183,12 +187,14 @@ namespace FinalProject.Players
             hand.localScale = Vector3.Lerp(baseScale, closed, grip) * size;
         }
 
-        void ApplyColor(byte colorIndex)
+        void ApplyColor(byte colorIndex, bool inReach)
         {
-            if (colorIndex == m_AppliedColor)
-                return;
-            m_AppliedColor = colorIndex;
             var color = k_Palette[colorIndex % PaletteSize];
+            if (inReach)
+                color = Color.Lerp(color, Color.white, 0.45f + 0.45f * Mathf.Sin(Time.unscaledTime * 18f));
+            if (color == m_AppliedColor)
+                return;
+            m_AppliedColor = color;
             foreach (var r in m_TintedRenderers)
             {
                 if (r == null)

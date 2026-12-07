@@ -13,7 +13,7 @@ namespace FinalProject.Players
     /// a ping goes out, so they know when moving is safe.
     ///
     /// No network traffic of its own: every headset counts pings from the moment it learned the game
-    /// started (<see cref="HideAndSeekGame.StartedAtLocal"/>) and reads hider positions from their synced
+    /// started (<see cref="HideAndSeekGame.SeekStartedAtLocal"/>, the end of the countdown) and reads hider positions from their synced
     /// avatars, so pings line up across headsets to within the network delay.
     ///
     /// With <see cref="TableTopSettings.HideHidersFromGiants"/> on, giants see hiders only through the
@@ -78,7 +78,7 @@ namespace FinalProject.Players
         {
             var game = HideAndSeekGame.Instance;
             var interval = TableTopSettings.Instance.HiderPingSeconds;
-            if (game == null || !game.IsRunning || interval <= 0f || m_Anchor == null)
+            if (game == null || !game.IsSeeking || interval <= 0f || m_Anchor == null) // none during the countdown (Task 27)
             {
                 SecondsToNextPing = -1f;
                 m_LastPingIndex = 0;
@@ -93,7 +93,7 @@ namespace FinalProject.Players
                 ShowMarkers(0); // a new game starts with no "last seen" markers
             }
 
-            var elapsed = Mathf.Max(0f, Time.unscaledTime - game.StartedAtLocal);
+            var elapsed = Mathf.Max(0f, Time.unscaledTime - game.SeekStartedAtLocal);
             var pingIndex = Mathf.FloorToInt(elapsed / interval);
             SecondsToNextPing = (pingIndex + 1) * interval - elapsed;
             if (pingIndex > m_LastPingIndex)

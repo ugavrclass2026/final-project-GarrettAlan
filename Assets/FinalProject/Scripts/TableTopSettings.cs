@@ -41,6 +41,9 @@ namespace FinalProject
         public float FadeSeconds = 0.25f;
 
         [Header("Hide and seek (Task 26)")]
+        [Tooltip("After a giant starts a game, this many seconds of countdown before seeking starts: hiders are invisible to giants, nobody can be caught, no pings.")]
+        public float GameCountdownSeconds = 10f;
+
         [Tooltip("During a game, giants see a marker where each hider was, refreshed this often (seconds). 0 = no pings.")]
         public float HiderPingSeconds = 5f;
 
