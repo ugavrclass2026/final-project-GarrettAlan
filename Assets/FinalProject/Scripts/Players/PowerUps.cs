@@ -190,6 +190,7 @@ namespace FinalProject.Players
                 ShowLabel("<color=#93C5FD><b>IMMUNE</b></color>\n<size=55%>15 s: grabs can't catch you</size>");
             }
             Debug.Log($"[PowerUps] Got {kind}.", this);
+            GameSounds.Play(GameSound.PowerUpPickup); // Task 33
             StartCoroutine(Buzz());
         }
 
@@ -205,6 +206,12 @@ namespace FinalProject.Players
                 flags |= PowerUpMath.ImmuneFlag;
             return flags;
         }
+
+        /// <summary>Seconds of invisibility left on this headset, 0 if none (GameSounds fades its loop out with it).</summary>
+        public float InvisibleSecondsLeft => (CurrentFlags() & PowerUpMath.InvisibleFlag) != 0 ? m_InvisibleUntil - Time.unscaledTime : 0f;
+
+        /// <summary>Seconds of immunity left on this headset, 0 if none.</summary>
+        public float ImmuneSecondsLeft => (CurrentFlags() & PowerUpMath.ImmuneFlag) != 0 ? m_ImmuneUntil - Time.unscaledTime : 0f;
 
         /// <summary>Wrist text for a tiny player with an active power, or null.</summary>
         public string TinyStatusLine()

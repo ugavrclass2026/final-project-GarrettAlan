@@ -66,6 +66,7 @@ namespace FinalProject.Board
                 return; // no other pad
             var destination = s_All[index];
             player.MoveTinyPlayerTo(destination.transform.position, true);
+            GameSounds.Play(GameSound.TeleportPad); // Task 33 (Alan): a whoosh-pop on arrival
             destination.Arrive();
         }
 

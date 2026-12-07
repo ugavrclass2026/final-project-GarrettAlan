@@ -50,6 +50,15 @@ namespace FinalProject
         [Tooltip("During a game, giants see a marker where each hider was, refreshed this often (seconds). 0 = no pings. 15 since 7 Dec 2026 (Alan, after playtests; was 5).")]
         public float HiderPingSeconds = 15f;
 
+        [Tooltip("Tiny players' screen edges start to darken when a giant's hand or head is this close, in table meters (Task 32). 0.15 = 15 cm on the table, about 6.75 m at tiny size.")]
+        public float GiantNearDistance = 0.15f;
+
+        [Tooltip("At this distance or closer (table meters) the darkening is strongest (Task 32).")]
+        public float GiantNearFullDistance = 0.03f;
+
+        [Tooltip("How dark the edges get at most, 0 to 1 (Task 32).")]
+        [Range(0f, 1f)] public float GiantNearDarkness = 0.9f;
+
         [Tooltip("How long a power-up (invisibility or immunity) lasts after a hider takes its token, in seconds (Task 30).")]
         public float PowerUpSeconds = 15f;
 

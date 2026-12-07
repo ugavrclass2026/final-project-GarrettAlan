@@ -229,6 +229,17 @@ namespace FinalProject.Editor
             catcherSO.FindProperty("m_Head").objectReferenceValue = camera.transform;
             catcherSO.ApplyModifiedPropertiesWithoutUndo();
 
+            // "A giant is near" (Task 32): tiny players' view edges darken as a giant's hand or head comes within 15 cm (table).
+            var vignette = tinyModeObject.AddComponent<FinalProject.Players.GiantProximityVignette>();
+            var vignetteSO = new SerializedObject(vignette);
+            vignetteSO.FindProperty("m_Camera").objectReferenceValue = camera;
+            vignetteSO.FindProperty("m_Material").objectReferenceValue = EnsureVignetteMaterial();
+            vignetteSO.FindProperty("m_ModeController").objectReferenceValue = modeController;
+            vignetteSO.ApplyModifiedPropertiesWithoutUndo();
+
+            // Sounds and music (Task 33): clips from Assets/FinalProject/Audio, named like the GameSound values.
+            GameSoundsBuilder.AddTo(tinyModeObject);
+
             // "Last seen" pings during a game (Task 26): giants see where each hider was every few seconds.
             var pings = tinyModeObject.AddComponent<FinalProject.Players.HiderPings>();
             var pingsSO = new SerializedObject(pings);
@@ -456,6 +467,25 @@ namespace FinalProject.Editor
         }
 
         const string k_ScreenFadeMaterialPath = "Assets/FinalProject/Materials/ScreenFade.mat";
+        const string k_VignetteMaterialPath = "Assets/FinalProject/Materials/Vignette.mat";
+        const string k_VignetteShaderName = "FinalProject/Vignette";
+
+        /// <summary>The giant-near vignette's material (Task 32): an asset, so the shader is always in the build.</summary>
+        static Material EnsureVignetteMaterial()
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>(k_VignetteMaterialPath);
+            if (material != null)
+                return material;
+            var shader = Shader.Find(k_VignetteShaderName);
+            if (shader == null)
+            {
+                Debug.LogError($"[FinalProjectSceneBuilder] Shader '{k_VignetteShaderName}' not found; no giant-near vignette.");
+                return null;
+            }
+            material = new Material(shader) { name = "Vignette" };
+            AssetDatabase.CreateAsset(material, k_VignetteMaterialPath);
+            return material;
+        }
         const string k_ScreenFadeShaderName = "FinalProject/Screen Fade";
 
         /// <summary>The material for ScreenFader. Saved as an asset so the shader is always in the build.</summary>

@@ -71,6 +71,7 @@ namespace FinalProject.Board
         IEnumerator Fly(LocalModeController player, Vector3 start)
         {
             m_Player = player;
+            GameSounds.Play(GameSound.LaunchPad); // Task 33 (Alan): a boing on take-off
             player.ModeChanged += OnModeChanged;
             player.SetTinyMovementEnabled(false);
             BeginVignette();

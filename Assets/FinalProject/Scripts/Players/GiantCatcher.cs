@@ -306,7 +306,10 @@ namespace FinalProject.Players
                     Debug.Log($"[GiantCatcher] Grab on player {tiny.UserId} blocked by {blocker}.", this);
                     StartCoroutine(Buzz(slot.Touch, 0.25f, 0.08f));
                     if (blocker == "immunity")
+                    {
                         ShowLabel("<color=#93C5FD>Immune!</color>", false, tiny.State.Head.position, 1.2f);
+                        GameSounds.Play(GameSound.ImmuneClang); // Task 33
+                    }
                 }
                 return false;
             }
