@@ -112,7 +112,7 @@ namespace FinalProject.Anchoring
         {
             var keyboard = Keyboard.current;
             var togglePressed = (keyboard != null && keyboard.hKey.wasPressedThisFrame) ||
-                                OVRInput.GetDown(OVRInput.Button.Four, OVRInput.Controller.LTouch); // Y on the left controller
+                                OVRInput.GetDown(OVRInput.RawButton.Y); // Y on the left controller (Button.Four on LTouch alone maps to nothing)
             if (!togglePressed)
                 return;
             if (IsVisible)

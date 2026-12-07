@@ -129,7 +129,7 @@ namespace FinalProject.Players
             var aligned = anchor != null && anchor.IsAligned;
             var keyboard = Keyboard.current;
             var held = giant && aligned &&
-                       (OVRInput.Get(OVRInput.Button.Three, OVRInput.Controller.LTouch) ||
+                       (OVRInput.Get(OVRInput.RawButton.X) || // by name: on LTouch alone, Button.Three maps to nothing (X is Button.One there)
                         (keyboard != null && keyboard.f11Key.isPressed));
             if (!held)
             {
