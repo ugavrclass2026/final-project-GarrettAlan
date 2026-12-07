@@ -127,6 +127,7 @@ namespace FinalProject.Editor
         /// <summary>Builds (or replaces) the board prefab and returns it. The prefab keeps its GUID across rebuilds.</summary>
         public static GameObject Build()
         {
+            BoardExtrasKeeper.SaveAllLoadedScenes(); // unsaved Board Extras edits in the scene would be orphaned by the rebuild
             var walkable = EnsurePhysicsLayer(WalkableLayerName);
             PadPrefabBuilder.Build(); // pad prefabs exist before Board Extras is nested (it may hold pads)
             var extrasPrefab = EnsureBoardExtras();
