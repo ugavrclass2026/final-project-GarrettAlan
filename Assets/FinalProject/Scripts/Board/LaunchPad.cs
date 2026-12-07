@@ -27,7 +27,7 @@ namespace FinalProject.Board
         [SerializeField] Transform m_Target;
         [Tooltip("Seconds from the pad to the target.")]
         [SerializeField, Min(0.1f)] float m_FlightSeconds = 1.5f;
-        [Tooltip("How far the middle of the flight rises above the straight line from the pad to the target, in board meters (0.03 = 1.35 m to a tiny player at S = 45).")]
+        [Tooltip("How far the top of the flight is above the higher of the pad and the target, in board meters (0.03 = 1.35 m to a tiny player at S = 45).")]
         [SerializeField, Min(0f)] float m_ArcHeight = 0.03f;
 
         [Header("Comfort vignette")]

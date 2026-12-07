@@ -21,15 +21,25 @@ namespace FinalProject.Board
         }
 
         /// <summary>
-        /// A point on the launch arc: the straight line from <paramref name="start"/> to
-        /// <paramref name="end"/> plus a parabola that lifts the middle (t = 0.5) by
-        /// <paramref name="arcHeight"/> along +Y. With t moving at a constant rate this is a ballistic
-        /// path (constant sideways speed, constant downward acceleration). t is clamped to 0..1.
+        /// A point on the launch arc from <paramref name="start"/> to <paramref name="end"/>: sideways
+        /// (X, Z) a straight line at constant speed, up (Y) a parabola whose top is
+        /// <paramref name="arcHeight"/> above the HIGHER of the two ends. So a flight to a raised target
+        /// still climbs over it and drops onto it, instead of rising along the line (the first version
+        /// put the top above the middle of the straight line, which felt like a ramp when the target
+        /// was higher). With t moving at a constant rate this is a ballistic path (constant downward
+        /// acceleration). Level ends: the top is at t = 0.5. t is clamped to 0..1.
         /// </summary>
         public static Vector3 ArcPoint(Vector3 start, Vector3 end, float arcHeight, float t)
         {
             t = Mathf.Clamp01(t);
-            return Vector3.Lerp(start, end, t) + Vector3.up * (4f * arcHeight * t * (1f - t));
+            // y(t) = y0 + b t - k t², with y(1) = y1 and the top = peak. With s = √(peak − y0) and
+            // r = √(peak − y1): k = (s + r)², b = 2 s (s + r), and the top is at t = s / (s + r).
+            var peak = Mathf.Max(start.y, end.y) + Mathf.Max(0f, arcHeight);
+            var s = Mathf.Sqrt(peak - start.y);
+            var r = Mathf.Sqrt(peak - end.y);
+            var point = Vector3.Lerp(start, end, t);
+            point.y = start.y + 2f * s * (s + r) * t - (s + r) * (s + r) * t * t;
+            return point;
         }
 
         /// <summary>

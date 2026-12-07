@@ -37,12 +37,40 @@ namespace FinalProject.Tests
         }
 
         [Test]
-        public void ArcPoint_Middle_RisesArcHeightAboveTheLine()
+        public void ArcPoint_LevelEnds_MiddleRisesArcHeight()
+        {
+            var a = new Vector3(0f, 1f, 0f);
+            var b = new Vector3(10f, 1f, 0f);
+            var mid = PadMath.ArcPoint(a, b, 3f, 0.5f);
+            Assert.That(Vector3.Distance(mid, new Vector3(5f, 4f, 0f)), Is.LessThan(1e-5f));
+        }
+
+        [Test]
+        public void ArcPoint_RaisedTarget_TopsArcHeightAboveTarget_ThenDropsOntoIt()
         {
             var a = new Vector3(0f, 0f, 0f);
             var b = new Vector3(10f, 2f, 0f);
-            var mid = PadMath.ArcPoint(a, b, 3f, 0.5f);
-            Assert.That(Vector3.Distance(mid, new Vector3(5f, 1f + 3f, 0f)), Is.LessThan(1e-5f));
+            float top = float.MinValue, topT = 0f;
+            for (var i = 0; i <= 1000; i++)
+            {
+                var p = PadMath.ArcPoint(a, b, 3f, i / 1000f);
+                Assert.That(p.x, Is.EqualTo(i / 100f).Within(1e-4f), "constant sideways speed");
+                if (p.y > top) { top = p.y; topT = i / 1000f; }
+            }
+            Assert.That(top, Is.EqualTo(2f + 3f).Within(1e-3f), "top is arcHeight above the higher (target) end");
+            Assert.That(topT, Is.InRange(0.5f, 0.95f), "climbs past the middle, then comes down");
+            Assert.Greater(PadMath.ArcPoint(a, b, 3f, 0.9f).y, b.y, "falls onto the target from above");
+        }
+
+        [Test]
+        public void ArcPoint_LowerTarget_TopsArcHeightAboveStart()
+        {
+            var a = new Vector3(0f, 2f, 0f);
+            var b = new Vector3(10f, 0f, 0f);
+            var top = float.MinValue;
+            for (var i = 0; i <= 1000; i++)
+                top = Mathf.Max(top, PadMath.ArcPoint(a, b, 3f, i / 1000f).y);
+            Assert.That(top, Is.EqualTo(2f + 3f).Within(1e-3f));
         }
 
         [Test]
