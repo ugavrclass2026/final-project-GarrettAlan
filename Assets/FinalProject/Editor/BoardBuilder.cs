@@ -32,7 +32,10 @@ namespace FinalProject.Editor
     ///   - the physics layer <see cref="WalkableLayerName"/> on the street and sidewalk meshes only, so
     ///     the shrink laser (Task 7) drops tiny players on the streets, never on a roof or a bridge;
     ///   - a tall invisible collider over the border wall, so tiny players can't climb or jump off;
-    ///   - <see cref="BoardVisibility"/> on the root (hidden until this headset is aligned).
+    ///   - <see cref="BoardVisibility"/> on the root (hidden until this headset is aligned);
+    ///   - the balconies in <see cref="k_Balconies"/>: an instance of the tower's balcony prefab
+    ///     (<see cref="BalconyPrefabBuilder"/>) as a child of the chosen floor, at zero position and
+    ///     rotation 0 or 180 about the floor's Z (its up axis).
     /// Nothing on the board is static-batched: the board moves with the anchor and scales for tiny mode.
     ///
     /// Liftable pieces: the graybox board (Task 5) had eight liftable roofs; the city has none yet
@@ -67,6 +70,38 @@ namespace FinalProject.Editor
         const float k_CityScale = 45f;
         const float k_BorderThickness = 0.4f / k_CityScale;
         const float k_BorderColliderHeight = 4f / k_CityScale;
+
+        /// <summary>
+        /// Balconies on the board, as Garrett placed them by hand in the scene on 7 Dec 2026 (Task 23
+        /// Step 6f): tower, floor number (1 = bottom, as in the floor's name), balcony
+        /// ("NS" = <c>&lt;Tower&gt;_Balcony_NS</c>, "EW" = <c>&lt;Tower&gt;_Balcony_EW</c>) and whether it is
+        /// turned 180 deg (NS: false = front/S wall, true = N wall; EW: false = E wall, true = W wall).
+        /// Kept as placed even where the alley is narrow: Tower_15 floor 4's reaches about 2 mm into
+        /// Tower_13's wall (Garrett's call), and Tower_01 F2, Tower_06 F2 and Tower_16 F3 nearly touch
+        /// the next tower.
+        /// </summary>
+        static readonly (string tower, int floor, string kind, bool flipped)[] k_Balconies =
+        {
+            ("Tower_01", 2, "EW", false),
+            ("Tower_01", 3, "NS", false),
+            ("Tower_02", 2, "NS", false),
+            ("Tower_03", 4, "NS", true),
+            ("Tower_03", 5, "NS", false),
+            ("Tower_05", 3, "NS", false),
+            ("Tower_06", 2, "NS", false),
+            ("Tower_06", 3, "EW", true),
+            ("Tower_08", 3, "NS", false),
+            ("Tower_09", 2, "EW", false),
+            ("Tower_11", 3, "EW", false),
+            ("Tower_12", 2, "NS", false),
+            ("Tower_12", 4, "NS", true),
+            ("Tower_13", 4, "NS", false),
+            ("Tower_15", 4, "NS", true),
+            ("Tower_16", 2, "NS", false),
+            ("Tower_16", 3, "EW", true),
+            ("Tower_17", 4, "NS", false),
+            ("Tower_20", 5, "EW", false),
+        };
 
         [MenuItem("Final Project/Rebuild Board Prefab")]
         static void BuildFromMenu() => Build();
@@ -127,6 +162,7 @@ namespace FinalProject.Editor
                 }
 
                 AddBorderColliders(root.transform);
+                var balconies = AddBalconies(city.transform);
 
                 EnsureFolder(System.IO.Path.GetDirectoryName(PrefabPath).Replace('\\', '/'));
                 var prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out var saved);
@@ -139,7 +175,7 @@ namespace FinalProject.Editor
                 var bridges = FindChild(city.transform, "Bridges");
                 Debug.Log($"[BoardBuilder] Built {PrefabPath} from {CityModelPath}: " +
                           $"{(buildings != null ? buildings.childCount : 0)} buildings, {(bridges != null ? bridges.childCount : 0)} bridges, " +
-                          $"{colliders} mesh colliders ({collisionMeshes} collision-only meshes with stair ramps), {walkableParts} walkable parts on '{WalkableLayerName}'.");
+                          $"{colliders} mesh colliders ({collisionMeshes} collision-only meshes with stair ramps), {walkableParts} walkable parts on '{WalkableLayerName}', {balconies} balconies.");
                 return prefab;
             }
             finally
@@ -188,6 +224,37 @@ namespace FinalProject.Editor
                 box.center = (min + max) / 2f;
                 box.size = max - min;
             }
+        }
+
+        /// <summary>
+        /// Places the balconies of <see cref="k_Balconies"/> as nested prefab instances (so a rebuilt
+        /// balcony prefab updates the board). Builds the balcony prefabs first if any is missing.
+        /// </summary>
+        static int AddBalconies(Transform city)
+        {
+            string PrefabPathOf((string tower, int floor, string kind, bool flipped) b) =>
+                $"{BalconyPrefabBuilder.PrefabFolder}/{b.tower}_Balcony_{b.kind}.prefab";
+            if (k_Balconies.Any(b => AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPathOf(b)) == null))
+                BalconyPrefabBuilder.Build();
+
+            var placed = 0;
+            foreach (var b in k_Balconies)
+            {
+                var floor = FindChild(city, $"{b.tower}_Floor_{b.floor}");
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPathOf(b));
+                if (floor == null || prefab == null)
+                {
+                    Debug.LogError($"[BoardBuilder] Can't place balcony {b.tower}_Balcony_{b.kind} on floor {b.floor}: " +
+                                   (floor == null ? "no such floor in the city model." : $"missing {PrefabPathOf(b)}."));
+                    continue;
+                }
+                var balcony = (GameObject)PrefabUtility.InstantiatePrefab(prefab, floor);
+                balcony.transform.localPosition = Vector3.zero;
+                balcony.transform.localRotation = b.flipped ? new Quaternion(0f, 0f, 1f, 0f) : Quaternion.identity; // exactly 180 deg about Z
+                balcony.transform.localScale = Vector3.one;
+                placed++;
+            }
+            return placed;
         }
 
         static Transform FindChild(Transform root, string name) =>
@@ -285,7 +352,7 @@ namespace FinalProject.Editor
         // Project settings
         // ---------------------------------------------------------------------------------------
 
-        static void EnsureFolder(string folder)
+        internal static void EnsureFolder(string folder)
         {
             if (AssetDatabase.IsValidFolder(folder))
                 return;
