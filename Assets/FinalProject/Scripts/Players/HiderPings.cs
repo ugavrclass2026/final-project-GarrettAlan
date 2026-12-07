@@ -128,7 +128,7 @@ namespace FinalProject.Players
                 if (avatar == null || avatar.IsLocal || !avatar.HasState)
                     continue;
                 var state = avatar.State;
-                if (!state.IsAligned || state.Mode != PlayerMode.Tiny)
+                if (!state.IsAligned || state.Mode != PlayerMode.Tiny || (state.Powers & PowerUpMath.InvisibleFlag) != 0)
                     continue;
                 var marker = GetMarker(count++);
                 marker.Root.localPosition = state.Head.position + Vector3.down * feetBelowHead;

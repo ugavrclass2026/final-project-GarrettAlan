@@ -113,6 +113,7 @@ namespace FinalProject.Players
                 LeftCurls = leftCurls,
                 RightCurls = rightCurls,
                 ColorIndex = (byte)(Mathf.Max(0, UserId) % TableTopAvatarView.PaletteSize),
+                Powers = PowerUps.LocalPowerFlags, // Task 30
             };
         }
 

@@ -50,6 +50,12 @@ namespace FinalProject
         [Tooltip("During a game, giants see a marker where each hider was, refreshed this often (seconds). 0 = no pings. 15 since 7 Dec 2026 (Alan, after playtests; was 5).")]
         public float HiderPingSeconds = 15f;
 
+        [Tooltip("How long a power-up (invisibility or immunity) lasts after a hider takes its token, in seconds (Task 30).")]
+        public float PowerUpSeconds = 15f;
+
+        [Tooltip("After a token is taken, a new random token appears on that spot this many seconds later (Task 30).")]
+        public float PowerUpRespawnSeconds = 20f;
+
         [Tooltip("During a game, giants don't see hiders' live avatars, only the pings. Off = live avatars and pings.")]
         public bool HideHidersFromGiants = false;
 

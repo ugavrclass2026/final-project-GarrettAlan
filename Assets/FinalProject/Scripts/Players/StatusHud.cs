@@ -107,6 +107,9 @@ namespace FinalProject.Players
             var game = HideAndSeekGame.Instance != null ? HideAndSeekGame.Instance.TinyStatusLine() : null;
             if (!string.IsNullOrEmpty(game))
                 m_Text.Append(game).Append('\n');
+            var powers = PowerUps.Instance != null ? PowerUps.Instance.TinyStatusLine() : null; // Task 30
+            if (!string.IsNullOrEmpty(powers))
+                m_Text.Append(powers).Append('\n');
             if (m_ModeController.GrowLocked)
                 m_Text.Append("<size=70%><color=#AAAAAA>Feeling unwell? Hold <b>B</b> ")
                       .Append(Mathf.RoundToInt(m_ModeController.GrowHoldSeconds)).Append(" s to leave</color></size>");

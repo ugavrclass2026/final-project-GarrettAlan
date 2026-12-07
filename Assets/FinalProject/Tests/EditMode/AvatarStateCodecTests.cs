@@ -30,6 +30,7 @@ namespace FinalProject.Tests
                 LeftCurls = new HandCurls { Thumb = 0f, Index = 0.2f, Middle = 0.5f, Ring = 0.9f, Pinky = 1f },
                 RightCurls = HandCurls.Uniform(0.35f),
                 ColorIndex = 4,
+                Powers = PowerUpMath.InvisibleFlag | PowerUpMath.ImmuneFlag,
             };
 
             var writer = new NetworkWriter();
@@ -51,14 +52,15 @@ namespace FinalProject.Tests
                 Assert.AreEqual(state.RightCurls[i], read.RightCurls[i], 0.5f / 255f + 1e-6f, "right curl " + i);
             }
             Assert.AreEqual(state.ColorIndex, read.ColorIndex);
+            Assert.AreEqual(state.Powers, read.Powers);
         }
 
         [Test]
-        public void WireSize_Is107Bytes()
+        public void WireSize_Is108Bytes()
         {
             var writer = new NetworkWriter();
             AvatarStateCodec.Write(writer, new AvatarState());
-            Assert.AreEqual(107, writer.ToArray().Length);
+            Assert.AreEqual(108, writer.ToArray().Length);
         }
 
         [Test]

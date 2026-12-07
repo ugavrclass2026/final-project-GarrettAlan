@@ -101,8 +101,10 @@ namespace FinalProject.Players
             // can't watch where they go; optionally (HideHidersFromGiants) for the whole game, so giants see
             // them only through the pings (Task 26).
             var game = HideAndSeekGame.Instance;
+            // Invisibility power-up (Task 30): hidden from giants while it lasts.
             if (visible && state.Mode == PlayerMode.Tiny && game != null &&
-                (game.IsCountdown || (game.IsRunning && TableTopSettings.Instance.HideHidersFromGiants)) &&
+                (game.IsCountdown || (game.IsRunning && TableTopSettings.Instance.HideHidersFromGiants) ||
+                 (state.Powers & PowerUpMath.InvisibleFlag) != 0) &&
                 (LocalModeController.Instance == null || LocalModeController.Instance.Mode == PlayerMode.Giant))
                 visible = false;
 

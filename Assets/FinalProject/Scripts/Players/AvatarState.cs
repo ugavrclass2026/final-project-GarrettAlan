@@ -34,6 +34,9 @@ namespace FinalProject.Players
         /// <summary>Index into the avatar color palette.</summary>
         public byte ColorIndex;
 
+        /// <summary>Power-ups active on this player (Task 30): <see cref="PowerUpMath.InvisibleFlag"/>, <see cref="PowerUpMath.ImmuneFlag"/>.</summary>
+        public byte Powers;
+
         /// <summary>
         /// Size multiplier for drawing a player's body parts: giants are drawn at real size, tiny
         /// players at 1/S (their poses already arrive S times closer to the board, design §4).
@@ -43,7 +46,7 @@ namespace FinalProject.Players
             mode == PlayerMode.Giant ? 1f : 1f / scale;
     }
 
-    /// <summary>Wire format for <see cref="AvatarState"/>: fields in declaration order, 107 bytes (curls are one byte per finger).</summary>
+    /// <summary>Wire format for <see cref="AvatarState"/>: fields in declaration order, 108 bytes (curls are one byte per finger; Powers added in Task 30).</summary>
     public static class AvatarStateCodec
     {
         public static void Write(NetworkWriter writer, in AvatarState state)
@@ -60,6 +63,7 @@ namespace FinalProject.Players
             WriteCurls(writer, state.LeftCurls);
             WriteCurls(writer, state.RightCurls);
             writer.Write(state.ColorIndex);
+            writer.Write(state.Powers);
         }
 
         public static AvatarState Read(NetworkReader reader) => new AvatarState
@@ -76,6 +80,7 @@ namespace FinalProject.Players
             LeftCurls = ReadCurls(reader),
             RightCurls = ReadCurls(reader),
             ColorIndex = reader.ReadByte(),
+            Powers = reader.ReadByte(),
         };
 
         static void WritePose(NetworkWriter writer, Pose pose)

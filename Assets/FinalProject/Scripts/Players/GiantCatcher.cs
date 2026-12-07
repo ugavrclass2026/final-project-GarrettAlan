@@ -285,6 +285,11 @@ namespace FinalProject.Players
             if (!TinyPlayerPicker.TryPick(m_Anchor.WorldToAnchor(grabWorld), m_Candidates, settings.PickRadius, out var userId) ||
                 !PlayerRegistry.TryGet(userId, out tiny))
                 return -1;
+            if ((tiny.State.Powers & PowerUpMath.ImmuneFlag) != 0)
+            {
+                blocker = "immunity"; // immunity power-up (Task 30): grabs can't catch them
+                return -1;
+            }
             if (m_RequireClearReach && !ClearReach(tiny, grabWorld, wristWorld, settings.Scale, out blocker))
                 return -1;
             return userId;
@@ -298,8 +303,10 @@ namespace FinalProject.Players
                 if (blocker != null && !slot.BlockBuzzed)
                 {
                     slot.BlockBuzzed = true;
-                    Debug.Log($"[GiantCatcher] Grab on player {tiny.UserId} blocked by {blocker} (hand went through it).", this);
+                    Debug.Log($"[GiantCatcher] Grab on player {tiny.UserId} blocked by {blocker}.", this);
                     StartCoroutine(Buzz(slot.Touch, 0.25f, 0.08f));
+                    if (blocker == "immunity")
+                        ShowLabel("<color=#93C5FD>Immune!</color>", false, tiny.State.Head.position, 1.2f);
                 }
                 return false;
             }
