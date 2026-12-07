@@ -9,11 +9,12 @@ using UnityEngine.SceneManagement;
 namespace FinalProject.Editor
 {
     /// <summary>
-    /// Launch and teleport pads (Task 31, design §5.8). Menu: Final Project > Rebuild Pad Prefabs;
-    /// <see cref="BoardBuilder.Build"/> calls it too.
+    /// Launch, teleport and power-up pads (Task 31, design §5.8; power-ups Task 30, §5.7). Menu: Final
+    /// Project > Rebuild Pad Prefabs; <see cref="BoardBuilder.Build"/> calls it too.
     ///
     /// Every run redraws the icon and particle textures (Textures/Pads) and updates the materials
-    /// (Materials/Pads) in place, so their GUIDs stay the same. The two prefabs (Prefabs/Pads) are
+    /// (Materials/Pads) in place, so their GUIDs stay the same. The power-up pad uses Alan's power-up
+    /// pictures (Materials/PowerUps, from <see cref="PowerUpBuilder.EnsureMaterial"/>). The three prefabs (Prefabs/Pads) are
     /// created only if missing and never overwritten: they can be edited by hand, and placed pads in
     /// the Board Extras prefab keep their overrides (each launch pad's Target). Delete a prefab to get
     /// a fresh one.
@@ -25,6 +26,7 @@ namespace FinalProject.Editor
         public const string PrefabFolder = "Assets/FinalProject/Prefabs/Pads";
         public const string LaunchPadPath = PrefabFolder + "/LaunchPad.prefab";
         public const string TeleportPadPath = PrefabFolder + "/TeleportPad.prefab";
+        public const string PowerUpPadPath = PrefabFolder + "/PowerUpPad.prefab";
         const string k_TextureFolder = "Assets/FinalProject/Textures/Pads";
         const string k_MaterialFolder = "Assets/FinalProject/Materials/Pads";
 
@@ -80,6 +82,8 @@ namespace FinalProject.Editor
             var launchIcon = IconMaterial("PadIconLaunch", launchTexture, k_LaunchColor);
             var teleportIcon = IconMaterial("PadIconTeleport", teleportTexture, k_TeleportColor);
             var particle = ParticleMaterial("PadParticle", dotTexture);
+            var invisibilityIcon = PowerUpBuilder.EnsureMaterial("PowerUpInvisibility");
+            var immunityIcon = PowerUpBuilder.EnsureMaterial("PowerUpImmunity");
             AssetDatabase.SaveAssets();
 
             var made = 0;
@@ -91,6 +95,11 @@ namespace FinalProject.Editor
             if (AssetDatabase.LoadAssetAtPath<GameObject>(TeleportPadPath) == null)
             {
                 SavePrefab(BuildPad("TeleportPad", false, disk, center, teleportIcon, particle, k_TeleportColor), TeleportPadPath);
+                made++;
+            }
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(PowerUpPadPath) == null)
+            {
+                SavePrefab(BuildPowerUpPad(disk, center, invisibilityIcon, immunityIcon, particle), PowerUpPadPath);
                 made++;
             }
             Debug.Log($"[PadPrefabBuilder] Pad textures and materials updated; {made} pad prefab(s) created in {PrefabFolder} (existing ones are kept).");
@@ -136,6 +145,37 @@ namespace FinalProject.Editor
 
             foreach (var t in root.GetComponentsInChildren<Transform>(true))
                 t.gameObject.layer = ignoreRaycast;
+            return root;
+        }
+
+        /// <summary>
+        /// The power-up spot: the pads' disk, center, icon and particles, with Alan's pictures on the icon
+        /// (PowerUpPad swaps them, and the particle color, to the power waiting there).
+        /// </summary>
+        static GameObject BuildPowerUpPad(Material disk, Material center, Material invisibilityIcon, Material immunityIcon, Material particle)
+        {
+            var root = new GameObject("PowerUpPad");
+            Part(PrimitiveType.Cylinder, "Disk", root.transform, disk,
+                Vector3.zero, new Vector3(k_DiskDiameter, k_DiskThickness * 0.5f, k_DiskDiameter));
+            var centerGo = Part(PrimitiveType.Cylinder, "Center", root.transform, center,
+                new Vector3(0f, 0.0001f, 0f), new Vector3(k_CenterDiameter, k_DiskThickness * 0.6f, k_CenterDiameter));
+            var iconGo = Part(PrimitiveType.Quad, "Icon", root.transform, invisibilityIcon,
+                new Vector3(0f, k_IconHeight, 0f), Vector3.one * k_IconSize);
+            iconGo.AddComponent<PadIcon>();
+            var particles = AddParticles(root.transform, particle, Hex(0xED4799));
+
+            var pad = root.AddComponent<PowerUpPad>();
+            var so = new SerializedObject(pad);
+            so.FindProperty("m_Icon").objectReferenceValue = iconGo;
+            so.FindProperty("m_IconRenderer").objectReferenceValue = iconGo.GetComponent<Renderer>();
+            so.FindProperty("m_CenterRenderer").objectReferenceValue = centerGo.GetComponent<Renderer>();
+            so.FindProperty("m_Particles").objectReferenceValue = particles;
+            so.FindProperty("m_InvisibilityIcon").objectReferenceValue = invisibilityIcon;
+            so.FindProperty("m_ImmunityIcon").objectReferenceValue = immunityIcon;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                t.gameObject.layer = 2; // Ignore Raycast, as the other pads
             return root;
         }
 

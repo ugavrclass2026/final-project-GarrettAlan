@@ -10,25 +10,19 @@ namespace FinalProject.Editor
 {
     /// <summary>
     /// Power-ups in the generated scene (Task 30): the "Power Ups" root object (PowerUps + a VelNet scene
-    /// NetworkObject, id PowerUps.SceneNetworkId = 201), the token and ring materials (URP Unlit, alpha
-    /// clip, double-sided, from Textures/PowerUps/*.png, which are Look C of the coin mockups), and the
-    /// spots asset Resources/PowerUpSpots.asset (created empty if missing, never overwritten: the team
-    /// places the spots). Called by FinalProjectSceneBuilder.Build.
+    /// NetworkObject, id PowerUps.SceneNetworkId = 201). Called by FinalProjectSceneBuilder.Build.
+    /// Also makes the power-up picture materials (URP Unlit, alpha clip, double-sided, from
+    /// Textures/PowerUps/*.png, which are Look C of the coin mockups) for the PowerUpPad prefab
+    /// (PadPrefabBuilder). The spots themselves are PowerUpPad prefabs placed in Board Extras.
     /// </summary>
     public static class PowerUpBuilder
     {
         const string k_TextureFolder = "Assets/FinalProject/Textures/PowerUps";
         const string k_MaterialFolder = "Assets/FinalProject/Materials/PowerUps";
-        const string k_SpotsPath = "Assets/FinalProject/Resources/PowerUpSpots.asset";
         const string k_UnlitShaderName = "Universal Render Pipeline/Unlit";
 
         public static void AddToScene(SharedWorldAnchor anchor)
         {
-            EnsureSpotsAsset();
-            var invisibility = EnsureMaterial("PowerUpInvisibility");
-            var immunity = EnsureMaterial("PowerUpImmunity");
-            var ring = EnsureMaterial("PowerUpRing");
-
             // A root object: VelNet network objects can't nest.
             var root = new GameObject("Power Ups");
             var powerUps = root.AddComponent<PowerUps>();
@@ -40,25 +34,13 @@ namespace FinalProject.Editor
 
             var so = new SerializedObject(powerUps);
             so.FindProperty("m_Anchor").objectReferenceValue = anchor;
-            so.FindProperty("m_InvisibilityMaterial").objectReferenceValue = invisibility;
-            so.FindProperty("m_ImmunityMaterial").objectReferenceValue = immunity;
-            so.FindProperty("m_RingMaterial").objectReferenceValue = ring;
             so.ApplyModifiedPropertiesWithoutUndo();
 
-            var spots = AssetDatabase.LoadAssetAtPath<PowerUpSpots>(k_SpotsPath);
-            Debug.Log($"[PowerUpBuilder] Power Ups added ({(spots != null ? spots.Spots.Count : 0)} spot(s) in {k_SpotsPath}).");
+            Debug.Log("[PowerUpBuilder] Power Ups added (the spots are the PowerUpPads in Board Extras).");
         }
 
-        static void EnsureSpotsAsset()
-        {
-            if (AssetDatabase.LoadAssetAtPath<PowerUpSpots>(k_SpotsPath) != null)
-                return;
-            AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<PowerUpSpots>(), k_SpotsPath);
-            AssetDatabase.SaveAssets();
-            Debug.Log($"[PowerUpBuilder] Created an empty {k_SpotsPath}. Place spots in Play mode with P (see PowerUpSpots).");
-        }
-
-        static Material EnsureMaterial(string name)
+        /// <summary>Imports Textures/PowerUps/&lt;name&gt;.png as a cut-out picture and updates Materials/PowerUps/&lt;name&gt;.mat in place.</summary>
+        internal static Material EnsureMaterial(string name)
         {
             var texturePath = $"{k_TextureFolder}/{name}.png";
             if (AssetImporter.GetAtPath(texturePath) is TextureImporter importer &&

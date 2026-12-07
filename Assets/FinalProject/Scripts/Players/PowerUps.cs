@@ -1,6 +1,6 @@
 using System.Collections;
-using System.Collections.Generic;
 using FinalProject.Anchoring;
+using FinalProject.Board;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -9,21 +9,23 @@ using VelNet;
 namespace FinalProject.Players
 {
     /// <summary>
-    /// Power-up tokens (Task 30, design §5.7): crystal tokens that float over the spots in
-    /// <see cref="PowerUpSpots"/> during a hide-and-seek game. A hider who walks into one gets its power
-    /// for <see cref="TableTopSettings.PowerUpSeconds"/> (15 s): invisibility (giants don't see them,
-    /// pings skip them) or immunity (giants' grabs can't catch them). The token's spot stays lit (grey
-    /// ring) and a new token appears there <see cref="TableTopSettings.PowerUpRespawnSeconds"/> later.
+    /// Power-ups (Task 30, design §5.7): during a hide-and-seek game each <see cref="PowerUpPad"/> on
+    /// the board (placed by hand in Board Extras) offers a power. A hider who steps into a pad's 1 cm
+    /// center gets its power for <see cref="TableTopSettings.PowerUpSeconds"/> (15 s): invisibility
+    /// (giants don't see them, pings skip them) or immunity (giants' grabs can't catch them). The pad
+    /// goes dark and a new power appears there <see cref="TableTopSettings.PowerUpRespawnSeconds"/> later.
+    /// This script runs the game; the pads only show what it tells them.
     ///
     /// Shared state (a VelNet scene object, id <see cref="SceneNetworkId"/>): the game round the tokens
     /// belong to, a random seed picked by the owner at the start of each game, a bitmask of taken spots
     /// and a generation per spot (how many tokens it has given). Each token's power is
     /// <see cref="PowerUpMath.PowerFor"/>(seed, spot, generation), so every headset agrees on it without
-    /// sending it. A hider takes a token by taking ownership and marking the spot; the owner respawns
-    /// spots. Active powers travel in each player's own avatar state (<see cref="AvatarState.Powers"/>).
+    /// sending it. A spot's number is the pad's place in <see cref="PowerUpPad.All"/> (Hierarchy order,
+    /// the same on every build). A hider takes a token by taking ownership and marking the spot; the
+    /// owner respawns spots. Active powers travel in each player's own avatar state
+    /// (<see cref="AvatarState.Powers"/>).
     ///
-    /// Editor: P adds a spot (tiny: under your feet; giant: where you look), O removes the nearest one;
-    /// spots show as grey rings outside a game. I / U give yourself invisibility / immunity while tiny.
+    /// Editor: I / U give yourself invisibility / immunity while tiny.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class PowerUps : SyncState
@@ -31,28 +33,14 @@ namespace FinalProject.Players
         /// <summary>VelNet scene network id: unique, at least 100 (see HideAndSeekGame.SceneNetworkId), roofs use 100–199, the game 200.</summary>
         public static readonly int SceneNetworkId = 201;
 
-        const float k_TinyEyeHeight = 1.6f; // as in GiantCatcher: feet are this far (human m / S) below the head
-        static readonly int k_BaseColorId = Shader.PropertyToID("_BaseColor");
-        static readonly Color k_InvisibleColor = new Color(0.93f, 0.28f, 0.60f);
-        static readonly Color k_ImmuneColor = new Color(0.23f, 0.51f, 0.96f);
-        static readonly Color k_TakenColor = new Color(0.36f, 0.39f, 0.47f);
+        /// <summary>The most spots a board can have (the taken-spots bitmask is one int).</summary>
+        public const int MaxSpots = 32;
 
         [Header("References (set by the scene builder)")]
         [SerializeField] SharedWorldAnchor m_Anchor;
-        [SerializeField] Material m_InvisibilityMaterial;
-        [SerializeField] Material m_ImmunityMaterial;
-        [SerializeField] Material m_RingMaterial;
 
-        [Header("Look (city meters: as a tiny player sees it)")]
-        [SerializeField] float m_TokenSize = 0.8f;
-        [SerializeField] float m_TokenHeight = 1.2f;
-        [SerializeField] float m_BobHeight = 0.12f;
-        [SerializeField] float m_SpinDegreesPerSecond = 90f;
-        [SerializeField] float m_RingSize = 1.4f;
-
-        [Header("Pickup (city meters)")]
-        [SerializeField] float m_PickupRadius = 0.7f;
-        [Tooltip("How far above or below the spot a hider's feet may be, so a player on another floor doesn't take it.")]
+        [Header("Pickup (sideways: the pad's 1 cm center)")]
+        [Tooltip("How far above or below the pad a hider's feet may be (city meters), so a player on another floor doesn't take it.")]
         [SerializeField] float m_PickupHeight = 1.5f;
 
         public static PowerUps Instance { get; private set; }
@@ -64,22 +52,13 @@ namespace FinalProject.Players
         int m_Round = -1;
         int m_Seed;
         int m_TakenMask;
-        readonly byte[] m_Generation = new byte[PowerUpSpots.MaxSpots];
-        readonly float[] m_TakenAt = new float[PowerUpSpots.MaxSpots]; // local clock, for respawning
+        readonly byte[] m_Generation = new byte[MaxSpots];
+        readonly float[] m_TakenAt = new float[MaxSpots]; // local clock, for respawning
 
         // This headset's powers (unscaled time they run out).
         float m_InvisibleUntil = -1f;
         float m_ImmuneUntil = -1f;
 
-        sealed class SpotView
-        {
-            public GameObject Root;
-            public Transform Token, Ring;
-            public Renderer TokenRenderer, RingRenderer;
-        }
-
-        readonly List<SpotView> m_Views = new List<SpotView>();
-        MaterialPropertyBlock m_Block;
         TextMeshPro m_Label;
         float m_LabelUntil;
         Transform m_Head;
@@ -91,7 +70,6 @@ namespace FinalProject.Players
                 Debug.LogError("[PowerUps] More than one in the scene; only the first is used.", this);
             else
                 Instance = this;
-            m_Block = new MaterialPropertyBlock();
             if (m_Anchor == null)
                 m_Anchor = FindAnyObjectByType<SharedWorldAnchor>();
             m_Label = CreateLabel();
@@ -102,9 +80,6 @@ namespace FinalProject.Players
             base.OnDestroy();
             if (Instance == this)
                 Instance = null;
-            foreach (var view in m_Views)
-                if (view.Root != null)
-                    Destroy(view.Root); // they live under the anchor, not under this object
         }
 
         void Update()
@@ -127,7 +102,7 @@ namespace FinalProject.Players
             if (active)
                 TryPickUp();
 
-            UpdateViews(active);
+            UpdatePads(active);
             EditorKeys();
         }
 
@@ -155,13 +130,13 @@ namespace FinalProject.Players
             m_TakenMask = 0;
             for (var i = 0; i < m_Generation.Length; i++)
                 m_Generation[i] = 0;
-            Debug.Log($"[PowerUps] Round {round}: {PowerUpSpots.Instance.Count} token spot(s), seed {m_Seed}.", this);
+            Debug.Log($"[PowerUps] Round {round}: {SpotCount} power-up pad(s), seed {m_Seed}.", this);
         }
 
         void RespawnTakenSpots()
         {
             var respawn = Mathf.Max(0f, TableTopSettings.Instance.PowerUpRespawnSeconds);
-            var count = PowerUpSpots.Instance.Count;
+            var count = SpotCount;
             for (var i = 0; i < count; i++)
                 if (IsTaken(i) && Time.unscaledTime - m_TakenAt[i] >= respawn)
                     m_TakenMask &= ~(1 << i);
@@ -169,18 +144,21 @@ namespace FinalProject.Players
 
         bool IsTaken(int spot) => (m_TakenMask & (1 << spot)) != 0;
 
+        /// <summary>How many pads take part (at most <see cref="MaxSpots"/>).</summary>
+        static int SpotCount => Mathf.Min(PowerUpPad.All.Count, MaxSpots);
+
         void TryPickUp()
         {
             var controller = LocalModeController.Instance;
-            var me = PlayerRegistry.Local;
-            if (controller == null || controller.Mode != PlayerMode.Tiny || me == null || !me.HasState)
+            if (controller == null || m_Anchor == null || !controller.TryGetTinyFeet(out var worldFeet))
                 return;
             var scale = TableTopSettings.Instance.Scale;
-            var feet = me.State.Head.position + Vector3.down * (k_TinyEyeHeight / scale);
-            var spots = PowerUpSpots.Instance;
-            for (var i = 0; i < spots.Count; i++)
+            var feet = m_Anchor.WorldToAnchor(worldFeet);
+            var pads = PowerUpPad.All;
+            for (var i = 0; i < SpotCount; i++)
             {
-                if (IsTaken(i) || !PowerUpMath.CanPickUp(feet, spots.Spots[i], m_PickupRadius / scale, m_PickupHeight / scale))
+                var spot = m_Anchor.WorldToAnchor(pads[i].transform.position);
+                if (IsTaken(i) || !PowerUpMath.CanPickUp(feet, spot, PowerUpPad.CenterRadius, m_PickupHeight / scale))
                     continue;
                 Take(i);
                 return;
@@ -256,7 +234,7 @@ namespace FinalProject.Players
             var round = reader.ReadInt32();
             var seed = reader.ReadInt32();
             var mask = reader.ReadInt32();
-            var generations = new byte[PowerUpSpots.MaxSpots];
+            var generations = new byte[MaxSpots];
             for (var i = 0; i < generations.Length; i++)
                 generations[i] = reader.ReadByte();
             if (round < m_Round)
@@ -282,99 +260,26 @@ namespace FinalProject.Players
             }
         }
 
-        // ---------------------------------------------------------------- tokens on the board
+        // ---------------------------------------------------------------- pads on the board
 
-        void UpdateViews(bool active)
+        bool m_WarnedTooMany;
+
+        /// <summary>Tells each pad what to show: nothing outside a game, else its power or that it's taken.</summary>
+        void UpdatePads(bool active)
         {
-            var spots = PowerUpSpots.Instance;
-            var count = spots.Count;
-            var aligned = m_Anchor != null && m_Anchor.IsAligned;
-            var markersOnly = !active && Application.isEditor; // see the spots while placing them
-            var show = aligned && (active || markersOnly);
-
-            while (m_Views.Count < count && aligned)
-                m_Views.Add(CreateView(m_Views.Count));
-            for (var i = 0; i < m_Views.Count; i++)
+            var pads = PowerUpPad.All;
+            if (pads.Count > MaxSpots && !m_WarnedTooMany)
             {
-                var view = m_Views[i];
-                var visible = show && i < count;
-                if (view.Root.activeSelf != visible)
-                    view.Root.SetActive(visible);
-                if (!visible)
-                    continue;
-
-                var scale = TableTopSettings.Instance.Scale;
-                var root = view.Root.transform;
-                if (root.parent != m_Anchor.transform)
-                    root.SetParent(m_Anchor.transform, false);
-                root.localPosition = spots.Spots[i];
-                root.localRotation = Quaternion.identity;
-                root.localScale = Vector3.one;
-
-                var ringSize = m_RingSize / scale;
-                view.Ring.localScale = new Vector3(ringSize, ringSize, 1f);
-                view.Ring.localPosition = Vector3.up * (0.03f / scale);
-
-                if (!active)
-                {
-                    view.Token.gameObject.SetActive(false);
-                    Tint(view.RingRenderer, k_TakenColor);
-                    continue;
-                }
-
-                var taken = IsTaken(i);
-                var kind = PowerUpMath.PowerFor(m_Seed, i, m_Generation[i]);
-                if (view.Token.gameObject.activeSelf == taken)
-                    view.Token.gameObject.SetActive(!taken);
-                Tint(view.RingRenderer, taken ? k_TakenColor : kind == PowerUpKind.Invisibility ? k_InvisibleColor : k_ImmuneColor);
-                if (taken)
-                    continue;
-
-                var t = Time.unscaledTime;
-                view.Token.localPosition = Vector3.up * ((m_TokenHeight + m_BobHeight * Mathf.Sin(t * 2f + i)) / scale);
-                view.Token.localRotation = Quaternion.Euler(0f, (t * m_SpinDegreesPerSecond + i * 40f) % 360f, 0f);
-                view.Token.localScale = Vector3.one * (m_TokenSize / scale);
-                var material = kind == PowerUpKind.Invisibility ? m_InvisibilityMaterial : m_ImmunityMaterial;
-                if (view.TokenRenderer.sharedMaterial != material)
-                    view.TokenRenderer.sharedMaterial = material;
+                m_WarnedTooMany = true;
+                Debug.LogWarning($"[PowerUps] {pads.Count} power-up pads; only the first {MaxSpots} (Hierarchy order) work.", this);
             }
-        }
-
-        SpotView CreateView(int index)
-        {
-            var root = new GameObject($"Power-up Spot {index}");
-            root.transform.SetParent(m_Anchor.transform, false);
-            var token = Quad(root.transform, "Token", m_InvisibilityMaterial);
-            var ring = Quad(root.transform, "Ring", m_RingMaterial);
-            ring.localRotation = Quaternion.Euler(90f, 0f, 0f); // flat on the street
-            root.SetActive(false);
-            return new SpotView
+            for (var i = 0; i < pads.Count; i++)
             {
-                Root = root, Token = token, Ring = ring,
-                TokenRenderer = token.GetComponent<Renderer>(), RingRenderer = ring.GetComponent<Renderer>(),
-            };
-        }
-
-        static Transform Quad(Transform parent, string name, Material material)
-        {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            go.name = name;
-            Destroy(go.GetComponent<Collider>()); // visual only: nothing walks on, grabs or shrinks onto it
-            go.layer = 2;                          // Ignore Raycast
-            go.transform.SetParent(parent, false);
-            var renderer = go.GetComponent<Renderer>();
-            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            renderer.receiveShadows = false;
-            if (material != null)
-                renderer.sharedMaterial = material;
-            return go.transform;
-        }
-
-        void Tint(Renderer renderer, Color color)
-        {
-            renderer.GetPropertyBlock(m_Block);
-            m_Block.SetColor(k_BaseColorId, color);
-            renderer.SetPropertyBlock(m_Block);
+                if (!active || i >= MaxSpots)
+                    pads[i].Show(PowerUpKind.None, false);
+                else
+                    pads[i].Show(PowerUpMath.PowerFor(m_Seed, i, m_Generation[i]), IsTaken(i));
+            }
         }
 
         // ---------------------------------------------------------------- feedback
@@ -408,67 +313,19 @@ namespace FinalProject.Players
             OVRInput.SetControllerVibration(0f, 0f, OVRInput.Controller.RTouch);
         }
 
-        // ---------------------------------------------------------------- placing spots (Editor only)
+        // ---------------------------------------------------------------- test keys (Editor only)
 
         void EditorKeys()
         {
 #if UNITY_EDITOR
             var keyboard = Keyboard.current;
-            if (keyboard == null || m_Head == null || m_Anchor == null || !m_Anchor.IsAligned)
+            if (keyboard == null)
                 return;
             var tiny = LocalModeController.Instance != null && LocalModeController.Instance.Mode == PlayerMode.Tiny;
             if (tiny && keyboard.iKey.wasPressedThisFrame)
                 Grant(PowerUpKind.Invisibility);
             if (tiny && keyboard.uKey.wasPressedThisFrame)
                 Grant(PowerUpKind.Immunity);
-
-            var add = keyboard.pKey.wasPressedThisFrame;
-            var remove = keyboard.oKey.wasPressedThisFrame;
-            if (!add && !remove)
-                return;
-            // Tiny: straight down from the head (under your feet). Giant: where you look.
-            var direction = tiny ? Vector3.down : m_Head.forward;
-            if (!Physics.Raycast(m_Head.position, direction, out var hit, tiny ? 50f : 3f, ~(1 << 2), QueryTriggerInteraction.Ignore))
-            {
-                Debug.Log("[PowerUps] P/O: nothing under you / where you look.", this);
-                return;
-            }
-            var point = m_Anchor.WorldToAnchor(hit.point);
-            var asset = PowerUpSpots.Instance;
-            UnityEditor.Undo.RecordObject(asset, add ? "Add power-up spot" : "Remove power-up spot");
-            if (add)
-            {
-                if (asset.Spots.Count >= PowerUpSpots.MaxSpots)
-                {
-                    Debug.LogWarning($"[PowerUps] Already {PowerUpSpots.MaxSpots} spots, the most there can be.", this);
-                    return;
-                }
-                asset.Spots.Add(point);
-                Debug.Log($"[PowerUps] Added spot {asset.Spots.Count - 1} at {point.ToString("F4")} (on {hit.collider.name}).", this);
-            }
-            else
-            {
-                var nearest = -1;
-                var best = 2f / TableTopSettings.Instance.Scale; // within 2 city meters
-                for (var i = 0; i < asset.Spots.Count; i++)
-                {
-                    var d = Vector3.Distance(asset.Spots[i], point);
-                    if (d < best)
-                    {
-                        best = d;
-                        nearest = i;
-                    }
-                }
-                if (nearest < 0)
-                {
-                    Debug.Log("[PowerUps] O: no spot within 2 m of there.", this);
-                    return;
-                }
-                asset.Spots.RemoveAt(nearest);
-                Debug.Log($"[PowerUps] Removed spot {nearest}; {asset.Spots.Count} left.", this);
-            }
-            UnityEditor.EditorUtility.SetDirty(asset);
-            UnityEditor.AssetDatabase.SaveAssetIfDirty(asset);
 #endif
         }
     }

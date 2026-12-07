@@ -275,7 +275,7 @@ namespace FinalProject.Editor
             gameNetworkObject.syncedComponents = new System.Collections.Generic.List<NetworkComponent> { game };
             game.networkObject = gameNetworkObject;
 
-            // Power-up tokens (Task 30): crystal tokens on the spots in Resources/PowerUpSpots.asset during a game.
+            // Power-ups (Task 30): the game state for the PowerUpPads placed in Board Extras.
             PowerUpBuilder.AddToScene(anchor);
 
             // TEMPORARY debug visuals.

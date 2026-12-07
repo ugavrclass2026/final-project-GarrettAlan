@@ -92,5 +92,14 @@ namespace FinalProject.Tests
             Assert.AreEqual(100, hits[2]);
             Assert.AreEqual(100, hits[3]);
         }
+
+        [Test]
+        public void CompareSiblingPaths_HierarchyOrder()
+        {
+            Assert.Less(PadMath.CompareSiblingPaths(new[] { 0, 2, 1 }, new[] { 0, 2, 3 }), 0);
+            Assert.Greater(PadMath.CompareSiblingPaths(new[] { 1, 0 }, new[] { 0, 5, 5 }), 0, "the first index that differs decides");
+            Assert.Less(PadMath.CompareSiblingPaths(new[] { 0, 2 }, new[] { 0, 2, 0 }), 0, "a parent comes before its children");
+            Assert.AreEqual(0, PadMath.CompareSiblingPaths(new[] { 3, 1 }, new[] { 3, 1 }));
+        }
     }
 }

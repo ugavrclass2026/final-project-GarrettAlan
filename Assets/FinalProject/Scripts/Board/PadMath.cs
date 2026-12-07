@@ -1,9 +1,10 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace FinalProject.Board
 {
     /// <summary>
-    /// Pure math for the launch and teleport pads (Task 31, design §5.8), kept apart so it can be tested.
+    /// Pure math for the launch, teleport and power-up pads (Task 31, design §5.8), kept apart so it can be tested.
     /// </summary>
     public static class PadMath
     {
@@ -42,6 +43,20 @@ namespace FinalProject.Board
             var others = count - 1;
             var pick = Mathf.Clamp(Mathf.FloorToInt(random01 * others), 0, others - 1);
             return pick >= self ? pick + 1 : pick;
+        }
+
+        /// <summary>
+        /// Hierarchy order of two objects given as their sibling-index paths from the scene root (root's
+        /// index first): compares index by index, and a parent comes before its children. Used to number
+        /// the power-up pads the same way on every headset.
+        /// </summary>
+        public static int CompareSiblingPaths(IReadOnlyList<int> a, IReadOnlyList<int> b)
+        {
+            var n = Mathf.Min(a.Count, b.Count);
+            for (var i = 0; i < n; i++)
+                if (a[i] != b[i])
+                    return a[i].CompareTo(b[i]);
+            return a.Count.CompareTo(b.Count);
         }
     }
 }
