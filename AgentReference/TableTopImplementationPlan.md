@@ -34,8 +34,11 @@
 
 - `LocalModeController.ExperienceAllowsShrink` (`Func<bool>`, default always true) — an experience can veto shrinking; the shrink figure shows "Not right now" (Task 7).
 - `LocalModeController.Grow()` — an experience can force the local player out of tiny mode (Task 7).
+- `LocalModeController.ExperienceAllowsGrow` (`Func<bool>`, default always true) — an experience can lock tiny players in; holding B then takes `m_LockedGrowHoldSeconds` (5 s, emergency exit) and `Grow()` still works (Task 25).
+- `HideAndSeekGame.Instance` — `IsRunning`, `Round`, `LastEndReason`, `TryStartGame()`, `EndGame(reason)` (Task 25).
 - `PlayerRegistry` — every player's mode and anchor-space poses by VelNet user id (Task 4).
-- `TinyPlayerPicker.TryPick` — which tiny player is under a giant's grab point (Task 14; built for carrying, reused by any catch/tag mechanic).
+- `TinyPlayerPicker.TryPick` — which tiny player is under a giant's grab point (planned in Task 14 for carrying; built in Task 24 for catching).
+- `TableTopAvatarSync.Caught` (static `event Action<TableTopAvatarSync, int>`: caught tiny player, giant's user id) — raised on every headset when a giant catches someone (Task 24); a later round/score system listens here.
 
 ## Review Focus
 
@@ -96,7 +99,10 @@ Assets/FinalProject/
     Players/ShrinkFigure.cs                    Task 7  point-and-shrink: laser + landing figure (hold A, let go)
     Players/ScreenFader.cs                     Task 7  fade to/from black
     Players/StatusHud.cs                       Task 7  connection + mode text (board edge, wrist when tiny)
-    Players/TinyPlayerPicker.cs                Task 14 pure: which tiny player is under a grab point
+    Players/TinyPlayerPicker.cs                Task 24 (planned in 14) pure: which tiny player is under a grab point
+    Players/GiantCatcher.cs                    Task 24 giant grabs a tiny player to catch them; caught player grows out
+    Players/HideAndSeekGame.cs                 Task 25 SyncState (scene id 10): game on/off, locks everyone's mode, ends when all are caught
+    Players/HiderPings.cs                      Task 26 during a game, giants see where each hider was every HiderPingSeconds
     Players/CarryController.cs                 Task 14
     Players/OnboardingPrompts.cs               Task 15
     Players/RigInteractionModes.cs             Task 19 on the rig: switch Meta locomotion on (tiny) / off (giant)
@@ -115,7 +121,7 @@ Assets/FinalProject/
   Tests/EditMode/
     FinalProject.Tests.EditMode.asmdef         Task 1
     AnchorMathTests.cs (1), AvatarStateCodecTests.cs (4), TinyViewMathTests.cs (6, 13),
-    ShrinkGateTests.cs (7), TinyPlayerPickerTests.cs (14), MannequinMathTests.cs (21), HandCurlsTests.cs (21),
+    ShrinkGateTests.cs (7), TinyPlayerPickerTests.cs (24), MannequinMathTests.cs (21), HandCurlsTests.cs (21),
     PassthroughImageMathTests.cs (22), BoardDimensionsTests.cs (23)
 ```
 
@@ -550,6 +556,51 @@ Both team members, 4 headsets. Fix what fails in the task that owns the code, th
 
 ---
 
+### Task 24: Giants catch tiny players by grabbing them (design §5.7)
+
+**Status:** in progress — Alan, 2026-12-07 (code written; Unity compile, tests and checks to do)
+
+**Why (Alan, 2026-12-07):** first piece of the hide-and-seek game on top of open play: the giant (seeker) catches a hider by grabbing them. Reasons in design §5.7 ("Catching"). Alan dropped his own New York city work (never committed) the same day; the team continues on Garrett's city (Task 23).
+
+**Files:** Create `Scripts/Players/TinyPlayerPicker.cs` (the pure picker planned in Task 14), `Scripts/Players/GiantCatcher.cs`, `Tests/EditMode/TinyPlayerPickerTests.cs`. Modify `Scripts/Players/TableTopAvatarSync.cs` (catch RPC + event; `FindSideHand` now `internal`), `Editor/FinalProjectSceneBuilder.cs` (adds `GiantCatcher` to `Tiny Mode`). Doesn't depend on the city layout: it only uses `PlayerRegistry`, the anchor and physics raycasts against whatever colliders the board has.
+
+- [x] **Step 1: `TinyPlayerPicker.TryPick`** with the Task 14 signature (`grabPointAnchor`, `(userId, feetAnchor, heightAnchor)` list, `radius`, `out userId`): picked when horizontally within `radius` of the feet and between feet − `radius` and feet + height + `radius`; nearest (distance to the standing segment) wins. Tests (radius 0.03, height 0.038): `DirectlyAbove_Picked`, `TooFarSideways_NotPicked`, `TooHigh_NotPicked`, `JustAboveTheHead_Picked`, `TwoPlayers_PicksNearest`, `NoPlayers_NotPicked`.
+- [x] **Step 2: Catch message.** `TableTopAvatarSync.SendCaught(int giantUserId)` → VelNet RPC `RpcCaught(byte[] 4-byte user id)` sent by the giant on the **tiny player's** avatar (RPCs don't need ownership), `runLocally` true; every headset raises `static event Action<TableTopAvatarSync, int> Caught`. **Adds methods to `TableTopAvatarSync`, so RPC indices change: every build must come from the same commit.**
+- [x] **Step 3: `GiantCatcher`** on `Tiny Mode` (builder wires anchor, mode controller, camera). Giant side (giant and aligned): per hand, closure = controller grip or trigger (whichever is higher) while a Touch controller drives that hand; bare hand: the higher of index pinch strength (`IHand.GetFingerPinchStrength`) and fist (average index–pinky curl from the local avatar's `HandCurls`). **Only the moment a hand closes counts** (closes at ≥ 0.8, must drop below 0.4 to re-arm), so sweeping a closed hand through a street catches nobody. Grab point: between the thumb and index tips for a pinch, `HandPalm` for a fist or a controller (fallback: the rig's hand anchor). Tiny players' feet = head − 1.6/S, height (1.6 + 0.15)/S; radius `TableTopSettings.PickRadius` (0.03). **Clear reach** (`m_RequireClearReach`, on): nothing solid may be between the tiny player's chest and the grab point, or between the grab point and the wrist (`RaycastNonAlloc`, ignoring the rig's own colliders, Ignore Raycast and 1 cm at each end), so a hand pushed through a tower's wall, floor or roof catches nobody: a short weak buzz instead. Same player can't be caught again for 3 s. On a catch the giant's controllers buzz and "Caught!" in the player's color shows over them for 1.5 s. Tiny side: own avatar caught while tiny → "Caught! The giant got you" 0.8 m in front of the eyes, both controllers buzz, after 1.5 s `LocalModeController.Grow()`. Editor: **F10** (giant) catches the nearest tiny player without a grab.
+- [ ] **Step 4: Compile + tests:** Unity compiles; EditMode tests pass (+6 `TinyPlayerPickerTests`). Rebuild the scene (Final Project > Rebuild FinalProject Scene) so `Tiny Mode` gets the `GiantCatcher`.
+- [ ] **Step 5: Two-client check (Editor + headset, or two headsets):** one shrinks; the other (giant) presses F10 or pinches over the tiny avatar: the tiny player sees "Caught!", feels the buzz, grows out to the table; the giant sees "Caught!" and feels a buzz. A pinch through a tower wall or floor at a hider inside: no catch. Sweeping a closed hand through a hider: no catch.
+- [ ] **Step 6: Headset tuning:** if catching feels too hard or too easy, tune `PickRadius` (in the settings asset) and `m_CloseThreshold`; if clear reach blocks fair catches (e.g. reaching through a window or onto a balcony), record it here and consider loosening it or turning `m_RequireClearReach` off.
+
+### Task 25: Hide-and-seek game: start a game, everyone locked into their mode (design §5.7)
+
+**Status:** in progress — Alan, 2026-12-07 (code written; Unity compile and checks to do)
+
+**Why (Alan, 2026-12-07):** Alan asked for a way to start the game, after which nobody can change mode except a tiny player who gets caught (Task 24 grows them out). Reasons in design §5.7 ("Game").
+
+**Files:** Create `Scripts/Players/HideAndSeekGame.cs`. Modify `Scripts/Players/LocalModeController.cs` (`ExperienceAllowsGrow`, `GrowLocked`, `GrowHoldSeconds`, `m_LockedGrowHoldSeconds`), `StatusHud.cs` (game line), `ShrinkFigure.cs` (dock hint while a game is on), `ShrinkGate.cs` (`ExperienceBlocked` message is now "A game is on: wait for the next one"), `Editor/FinalProjectSceneBuilder.cs` (root object `Hide And Seek Game`).
+
+- [x] **Step 1: `HideAndSeekGame : SyncState`** on a root scene object `Hide And Seek Game` with a `NetworkObject` (`isSceneObject`, `sceneNetworkId` = `HideAndSeekGame.SceneNetworkId` = **10**; roofs keep 100–199). State: `int Round`, `bool IsRunning`, `byte EndReason` (None, AllCaught, StoppedByGiant, NoGiantLeft). Whoever starts or ends a game takes ownership and changes it; receivers ignore an older `Round`; late joiners get it from VelNet's packed state. Scene objects start owned by the master client and pass to the new master when the owner leaves.
+- [x] **Step 2: Start / end.** A giant (aligned) holds **X** on the left controller 1.5 s (Editor: **F11**): no game on → `TryStartGame()` (refused, with the reason on the giant's status line, unless in a room, nobody is mid-shrink, at least one aligned player is tiny and one is a giant); game on → `EndGame(StoppedByGiant)`. Start and end buzz both controllers on every headset. Bare-hand giants can't press X: pick up a controller to start.
+- [x] **Step 3: Lock.** While `IsRunning`: `LocalModeController.ExperienceAllowsShrink` and the new `ExperienceAllowsGrow` return false (hooked by the game on every headset). Giants can't shrink (dock hint "A game is on: no shrinking until it ends"); tiny players' B hold is the **emergency exit** only (5 s instead of 1 s; wrist text "Feeling unwell? Hold B 5 s to leave"). Caught players still grow out (`GiantCatcher` calls `Grow()`, which is never blocked) and stay giants until the game ends.
+- [x] **Step 4: Auto end** (owner only, from 3 s after the start, never while anyone is transitioning): nobody tiny → `AllCaught` ("Everyone was caught: the giant wins!"); nobody a giant → `NoGiantLeft`. Every headset shows the result on its status text for 6 s.
+- [x] **Step 5: Status text.** Giant line above the connection status: "N hiding. Hold X to start the game" (with a hold bar) / "Game on: N hiding, hold X to end" / refusal or result. Tiny wrist: "Game on! Hide, don't get caught" above the B text.
+- [ ] **Step 6: Compile, rebuild the scene** (adds `Hide And Seek Game`), EditMode tests still pass (`ShrinkGateTests` only checks that each block has a message).
+- [ ] **Step 7: Two-client check:** one shrinks; the giant holds X (or F11): both feel a buzz, the hider's wrist says "Game on!", B no longer grows them in 1 s (5 s does), the giant can't shrink. The giant catches the hider (Task 24): they grow out, can't shrink again, the game ends by itself with "the giant wins" on both. Start with nobody tiny: refused with the reason. Hold X during a game: "Game stopped", everyone unlocked. A third client joining mid-game is locked as a giant.
+
+### Task 26: "Last seen" pings: giants see where hiders were every 5 s (design §5.7)
+
+**Status:** in progress — Alan, 2026-12-07 (code written; Unity compile and checks to do)
+
+**Why (Alan, 2026-12-07):** to make the game fairer: in Garrett's dense city a giant can lose every hider, so the giant gets a regular, delayed hint, and hiders know when it comes. The interval and whether live avatars stay visible are expected to change after playtesting, so both are settings.
+
+**Files:** Create `Scripts/Players/HiderPings.cs`. Modify `Scripts/TableTopSettings.cs` (`HiderPingSeconds` = 5, `HideHidersFromGiants` = false; existing assets pick up these defaults, tune them in `Resources/TableTopSettings.asset`), `HideAndSeekGame.cs` (`StartedAtLocal`; tiny wrist line "The giant sees where you are in N s"), `TableTopAvatarView.cs` (hides hiders' live avatars from giants during a game when `HideHidersFromGiants` is on), `Editor/FinalProjectSceneBuilder.cs` (`HiderPings` on `Tiny Mode`, material `Materials/Avatar/AvatarTinted.mat`).
+
+- [x] **Step 1: `HiderPings`** on `Tiny Mode`. While a game is on, ping k happens `k × HiderPingSeconds` after this headset learned the game started (`HideAndSeekGame.StartedAtLocal`), so no extra network messages; headsets agree to within the network delay. At each ping a giant's headset snapshots every aligned tiny player's feet (head − 1.6/S, from their synced avatar) and shows a marker there in their color: a 0.8 m tall, 4 mm beam (taller than any tower, visible from anywhere around the table) over a 2.5 cm ring that pops when it lands. Markers stay until the next ping, are cleared at the start of each game and when it ends, have no colliders (layer Ignore Raycast), and are only shown while the local player is a giant (a caught hider starts seeing them at the next ping). Tiny side: a light 0.12 s buzz at each ping and the countdown on the wrist. `HiderPingSeconds` 0 turns pings off.
+- [x] **Step 2: `HideHidersFromGiants`** (off by default): during a game giants don't draw hiders' live avatars, only the pings. Catching still uses the synced positions (`GiantCatcher`), so a giant can still grab a hider it can't see.
+- [ ] **Step 3: Compile, rebuild the scene** (adds `HiderPings` to `Tiny Mode`).
+- [ ] **Step 4: Two-client check:** start a game; every 5 s the giant sees a beam where the hider was, the hider feels a buzz and sees the countdown; the beam stays put while the hider moves; game end clears the beams. With `HideHidersFromGiants` on, the giant sees only beams during the game and the avatar again after it ends.
+- [ ] **Step 5: Playtest tuning:** pick `HiderPingSeconds` and `HideHidersFromGiants` from real games and record the values and why here and in design §5.7.
+
 ## Secondary goals
 
 ### Task 9: Late-joiner snapshot verification (`IPackState`)
@@ -574,6 +625,7 @@ Files: `LocalModeController.cs`, `TinyViewMath.cs`, `TinyViewMathTests.cs`.
 - [ ] Replace the fade with: passthrough fades out over 0.3 s while the anchor animates from `AlignedWorldPose`, scale 1 to the tiny pose, scale S over 1.2 s (ease-in-out), and the reverse on grow. Keep the fade as a settings fallback (`UseSwoop` bool). Comfort check on device. Commit: `feat: swoop transition`.
 
 ### Task 14: (lower priority) Giants carrying a tiny player
+*(2026-12-07: `TinyPlayerPicker` and its tests were built in Task 24 for catching; only `CarryController` is left here.)*
 Files: `Scripts/Players/TinyPlayerPicker.cs`, `Scripts/Players/CarryController.cs`, `TableTopAvatarSync.cs`, `Tests/EditMode/TinyPlayerPickerTests.cs`.
 - Produces: `static bool TinyPlayerPicker.TryPick(Vector3 grabPointAnchor, IEnumerable<(int userId, Vector3 feetAnchor, float heightAnchor)> tinyPlayers, float radius, out int userId)` — a tiny player is under the grab point when the horizontal distance to their feet ≤ `radius` and the grab point's height is between feet − `radius` and feet + height + `radius`; picks the nearest. Also an experience hook (catch/tag).
 - [ ] Tests (radius 0.03, height 0.038): `DirectlyAbove_Picked`, `TooFarSideways_NotPicked` (0.04 horizontal), `TooHigh_NotPicked` (grab 0.1 above feet), `TwoPlayers_PicksNearest`. Run: FAIL → implement → PASS.
@@ -679,3 +731,6 @@ Newest last. One line per finished step or session: `- YYYY-MM-DD, <person>: <wh
 - 2026-12-07, Garrett: balconies raised 1 cm (table): deck top 1 cm above the floor's walking level when placed at zero (`BALCONY_RAISE`) (Task 23 Step 6e).
 - 2026-12-07, Garrett: 19 hand-placed balconies on 16 towers written into `BoardBuilder` (`k_Balconies`, nested prefab instances), board and scene rebuilt (Task 23 Step 6f).
 - 2026-12-07, Garrett: the wall beside the stair opening on tower roofs is now as high (1.0) and thick (0.25) as the parapet, was a 1.1 m rail on the 0.1 divider (Task 23 Step 6g).
+- 2026-12-07, Alan: claimed Task 24 and wrote it: giants catch tiny players by grabbing them (pinch, fist, or controller grip/trigger, only at the moment the hand closes, no catching through walls, floors or roofs); the caught player sees "Caught!" and grows out. `TinyPlayerPicker` (+6 tests), `GiantCatcher` on `Tiny Mode`, catch RPC + `TableTopAvatarSync.Caught` event (RPC indices changed: rebuild every client); design §5.7. Alan's uncommitted New York city was dropped; we continue on Garrett's city (Task 23). Not compiled yet (Task 24).
+- 2026-12-07, Alan: claimed Task 25 and wrote it: `HideAndSeekGame` (VelNet scene object id 10): a giant holds X (F11) to start/end a game; while it's on everyone is locked into their mode except hiders who get caught (5 s B hold stays as an emergency exit); ends by itself when everyone is caught; `LocalModeController.ExperienceAllowsGrow`; status text and shrink hint show the game; design §5.7. Not compiled yet (Task 25).
+- 2026-12-07, Alan: claimed Task 26 and wrote it: "last seen" pings: during a game giants see a beam where each hider was, every `HiderPingSeconds` (5); hiders get a countdown and a buzz; `HideHidersFromGiants` setting (off) to show hiders only through pings; both to be tuned in playtests; design §5.7. Not compiled yet (Task 26).

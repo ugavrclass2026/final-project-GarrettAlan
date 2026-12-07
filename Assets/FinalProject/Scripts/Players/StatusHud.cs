@@ -91,6 +91,9 @@ namespace FinalProject.Players
         void UpdateGiant()
         {
             m_GiantLabel.text = $"<color=#AAAAAA>{NetworkBootstrap.StatusText}</color>";
+            var game = HideAndSeekGame.Instance != null ? HideAndSeekGame.Instance.GiantStatusLine() : null;
+            if (!string.IsNullOrEmpty(game))
+                m_GiantLabel.text = game + "\n" + m_GiantLabel.text; // game first, connection below it
 
             // Same nearest-edge rule as the shrink figure, so the two read as one sign.
             var local = BoardDimensions.NearestEdgePoint(m_Anchor.WorldToAnchor(m_Head.position), m_EdgeMargin);
@@ -101,7 +104,14 @@ namespace FinalProject.Players
         void UpdateTiny()
         {
             m_Text.Clear();
-            m_Text.Append("Hold <b>B</b> to grow");
+            var game = HideAndSeekGame.Instance != null ? HideAndSeekGame.Instance.TinyStatusLine() : null;
+            if (!string.IsNullOrEmpty(game))
+                m_Text.Append(game).Append('\n');
+            if (m_ModeController.GrowLocked)
+                m_Text.Append("<size=70%><color=#AAAAAA>Feeling unwell? Hold <b>B</b> ")
+                      .Append(Mathf.RoundToInt(m_ModeController.GrowHoldSeconds)).Append(" s to leave</color></size>");
+            else
+                m_Text.Append("Hold <b>B</b> to grow");
             var progress = m_ModeController.GrowHoldProgress;
             if (progress > 0f)
             {

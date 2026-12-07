@@ -92,6 +92,12 @@ namespace FinalProject.Players
             var visible = anchor != null && m_Sync.HasState && !m_Sync.IsLocal && state.IsAligned &&
                           state.Mode != PlayerMode.Transitioning;
 
+            // Hide and seek (Task 26): optionally, during a game giants see hiders only through the pings.
+            if (visible && state.Mode == PlayerMode.Tiny && TableTopSettings.Instance.HideHidersFromGiants &&
+                HideAndSeekGame.Instance != null && HideAndSeekGame.Instance.IsRunning &&
+                (LocalModeController.Instance == null || LocalModeController.Instance.Mode == PlayerMode.Giant))
+                visible = false;
+
             // Reappearing after being hidden (e.g. after a shrink, where the player is now somewhere
             // else entirely) must snap, not glide across the board.
             var reappeared = visible && !m_Visual.gameObject.activeSelf;

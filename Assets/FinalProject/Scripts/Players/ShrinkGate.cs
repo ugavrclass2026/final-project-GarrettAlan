@@ -47,7 +47,7 @@ namespace FinalProject.Players
                 case ShrinkBlock.NotAligned: return "Align the board first";
                 case ShrinkBlock.NotHoldingControllers: return "Pick up your controllers to shrink";
                 case ShrinkBlock.AlreadyTiny: return "Already tiny";
-                case ShrinkBlock.ExperienceBlocked: return "Not right now";
+                case ShrinkBlock.ExperienceBlocked: return "A game is on: wait for the next one";
                 case ShrinkBlock.NotOnBoard: return "Point at a street";
                 default: return string.Empty;
             }

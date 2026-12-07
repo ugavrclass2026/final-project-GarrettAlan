@@ -220,6 +220,24 @@ namespace FinalProject.Editor
             hudSO.FindProperty("m_LeftHand").objectReferenceValue = FindNamedChild(rig, "LeftHandAnchor");
             hudSO.ApplyModifiedPropertiesWithoutUndo();
 
+            // Catching (Task 24): a giant grabs a tiny player (pinch, fist, or controller grip/trigger) to catch them;
+            // the caught player sees "Caught!" and grows back out to the table.
+            var catcher = tinyModeObject.AddComponent<FinalProject.Players.GiantCatcher>();
+            var catcherSO = new SerializedObject(catcher);
+            catcherSO.FindProperty("m_Anchor").objectReferenceValue = anchor;
+            catcherSO.FindProperty("m_ModeController").objectReferenceValue = modeController;
+            catcherSO.FindProperty("m_Head").objectReferenceValue = camera.transform;
+            catcherSO.ApplyModifiedPropertiesWithoutUndo();
+
+            // "Last seen" pings during a game (Task 26): giants see where each hider was every few seconds.
+            var pings = tinyModeObject.AddComponent<FinalProject.Players.HiderPings>();
+            var pingsSO = new SerializedObject(pings);
+            pingsSO.FindProperty("m_Anchor").objectReferenceValue = anchor;
+            pingsSO.FindProperty("m_ModeController").objectReferenceValue = modeController;
+            pingsSO.FindProperty("m_Material").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<Material>("Assets/FinalProject/Materials/Avatar/AvatarTinted.mat");
+            pingsSO.ApplyModifiedPropertiesWithoutUndo();
+
             // Networking: VelNetManager connects and logs in by itself; NetworkBootstrap joins the room
             // and spawns this player's avatar. A root object, since VelNet network objects can't nest.
             var velNetObject = new GameObject("VelNet");
@@ -245,6 +263,17 @@ namespace FinalProject.Editor
             {
                 Debug.LogError("[FinalProjectSceneBuilder] No player prefab; avatars won't spawn.");
             }
+
+            // Hide-and-seek game state (Task 25): one VelNet scene object, a root object since network
+            // objects can't nest. A giant holds X to start/end a game; while it's on, everyone is locked
+            // into their mode unless caught.
+            var gameRoot = new GameObject("Hide And Seek Game");
+            var game = gameRoot.AddComponent<FinalProject.Players.HideAndSeekGame>();
+            var gameNetworkObject = gameRoot.AddComponent<NetworkObject>();
+            gameNetworkObject.isSceneObject = true;
+            gameNetworkObject.sceneNetworkId = FinalProject.Players.HideAndSeekGame.SceneNetworkId;
+            gameNetworkObject.syncedComponents = new System.Collections.Generic.List<NetworkComponent> { game };
+            game.networkObject = gameNetworkObject;
 
             // TEMPORARY debug visuals.
             var debugObject = new GameObject("DEBUG Anchor Visuals");

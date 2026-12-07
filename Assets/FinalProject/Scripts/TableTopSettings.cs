@@ -37,6 +37,13 @@ namespace FinalProject
         [Tooltip("Fade to/from black when shrinking or growing (seconds).")]
         public float FadeSeconds = 0.25f;
 
+        [Header("Hide and seek (Task 26)")]
+        [Tooltip("During a game, giants see a marker where each hider was, refreshed this often (seconds). 0 = no pings.")]
+        public float HiderPingSeconds = 5f;
+
+        [Tooltip("During a game, giants don't see hiders' live avatars, only the pings. Off = live avatars and pings.")]
+        public bool HideHidersFromGiants = false;
+
         static TableTopSettings s_Instance;
 
         /// <summary>The settings asset from Resources, or defaults (with a warning) if it is missing.</summary>

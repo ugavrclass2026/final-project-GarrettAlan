@@ -53,6 +53,10 @@ namespace FinalProject.Players
         [Tooltip("Inspector stand-in for an experience veto: while on, shrinking is refused with 'Not right now'.")]
         [SerializeField] bool m_DebugBlockShrink;
 
+        [Header("Game lock")]
+        [Tooltip("While the experience locks growing (a hide-and-seek game is on), B must be held this long instead: an emergency exit for a tiny player who feels unwell, never a quick way out.")]
+        [SerializeField] float m_LockedGrowHoldSeconds = 5f;
+
         /// <summary>The controller in the scene (one per headset).</summary>
         public static LocalModeController Instance { get; private set; }
 
@@ -63,10 +67,23 @@ namespace FinalProject.Players
 
         /// <summary>How far the grow button hold has got, 0 to 1 (StatusHud draws it). 0 when not held or not tiny.</summary>
         public float GrowHoldProgress =>
-            Mode == PlayerMode.Tiny && !m_GrowFired ? Mathf.Clamp01(m_GrowHeld / Mathf.Max(0.01f, TableTopSettings.Instance.GrowHoldSeconds)) : 0f;
+            Mode == PlayerMode.Tiny && !m_GrowFired ? Mathf.Clamp01(m_GrowHeld / Mathf.Max(0.01f, GrowHoldSeconds)) : 0f;
+
+        /// <summary>True while the experience locks growing out with B (only the long emergency hold works).</summary>
+        public bool GrowLocked => ExperienceAllowsGrow != null && !ExperienceAllowsGrow();
+
+        /// <summary>How long B must be held right now: the normal time, or the emergency time while growing is locked.</summary>
+        public float GrowHoldSeconds => GrowLocked ? m_LockedGrowHoldSeconds : TableTopSettings.Instance.GrowHoldSeconds;
 
         /// <summary>Hook for the experience (design §5.7): return false to refuse shrinking right now.</summary>
         public Func<bool> ExperienceAllowsShrink = () => true;
+
+        /// <summary>
+        /// Hook for the experience (Task 25): return false to lock tiny players in (a game is on). Holding B
+        /// then takes <see cref="m_LockedGrowHoldSeconds"/> instead (emergency exit). <see cref="Grow"/>
+        /// itself is never blocked, so the experience can still force a player out (being caught).
+        /// </summary>
+        public Func<bool> ExperienceAllowsGrow = () => true;
 
         Pose m_SavedRigPose;
         Vector3 m_TinyStartFeet;
@@ -111,9 +128,11 @@ namespace FinalProject.Players
             if (growHeld && Mode == PlayerMode.Tiny)
             {
                 m_GrowHeld += Time.unscaledDeltaTime;
-                if (!m_GrowFired && m_GrowHeld >= TableTopSettings.Instance.GrowHoldSeconds)
+                if (!m_GrowFired && m_GrowHeld >= GrowHoldSeconds)
                 {
                     m_GrowFired = true;
+                    if (GrowLocked)
+                        Debug.Log("[LocalModeController] Emergency exit: grew out during a game.", this);
                     Grow();
                 }
             }

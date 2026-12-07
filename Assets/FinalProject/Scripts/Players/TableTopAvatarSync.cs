@@ -1,3 +1,4 @@
+using System;
 using FinalProject.Anchoring;
 using Oculus.Interaction.Input;
 using Unity.XR.CoreUtils;
@@ -131,7 +132,8 @@ namespace FinalProject.Players
                 Debug.LogWarning("[TableTopAvatarSync] Couldn't find the Interaction SDK hands (ComprehensiveInteractorsLeft/Right under the XR Origin); hands won't be sent.", this);
         }
 
-        static IHand FindSideHand(Transform root, string name)
+        /// <summary>The Interaction SDK hand on the named per-side object under <paramref name="root"/> (also used by GiantCatcher).</summary>
+        internal static IHand FindSideHand(Transform root, string name)
         {
             foreach (var t in root.GetComponentsInChildren<Transform>(true))
                 if (t.name == name)
@@ -207,6 +209,27 @@ namespace FinalProject.Players
                 hand.GetJointPose(HandJointId.HandThumb3, out var t3) && hand.GetJointPose(HandJointId.HandThumbTip, out var t4))
                 curls.Thumb = HandCurls.ThumbCurl(t1.position, t2.position, t3.position, t4.position);
             return curls;
+        }
+
+        /// <summary>
+        /// Raised on every headset that hears a catch (Task 24): the tiny player who was caught, and
+        /// the catching giant's user id. Experience hook (scores, rounds); GiantCatcher reacts to it.
+        /// </summary>
+        public static event Action<TableTopAvatarSync, int> Caught;
+
+        /// <summary>
+        /// Tells everyone (the caught player's headset included) that a giant caught this tiny player.
+        /// Any headset may call it, not only the owner (VelNet RPCs don't need ownership); it also runs
+        /// here once the message is sent.
+        /// </summary>
+        public void SendCaught(int giantUserId) =>
+            SendRPC(nameof(RpcCaught), true, BitConverter.GetBytes(giantUserId));
+
+        // VelNet RPC (dispatched by the index of this class's methods sorted by name: every build must match).
+        void RpcCaught(byte[] message)
+        {
+            var giantUserId = message != null && message.Length >= 4 ? BitConverter.ToInt32(message, 0) : -1;
+            Caught?.Invoke(this, giantUserId);
         }
 
         protected override void SendState(NetworkWriter networkWriter) => AvatarStateCodec.Write(networkWriter, State);

@@ -336,6 +336,8 @@ namespace FinalProject.Players
                     : "Point at a street";
             else if (m_Message != null && Time.unscaledTime < m_MessageUntil)
                 text = $"<color=#FFB000>{m_Message}</color>";
+            else if (HideAndSeekGame.Instance != null && HideAndSeekGame.Instance.IsRunning)
+                text = "<color=#AAAAAA>A game is on: no shrinking until it ends</color>"; // Task 25 lock
             else
                 text = LocalModeController.HoldingControllers() ? k_Hint : k_HandsHint;
             m_Label.text = text;
