@@ -1,4 +1,6 @@
 using System.Collections;
+using System.Collections.Generic;
+using System.Text;
 using FinalProject.Anchoring;
 using TMPro;
 using UnityEngine;
@@ -45,14 +47,18 @@ namespace FinalProject.Players
             AllCaught = 1,
             StoppedByGiant = 2,
             NoGiantLeft = 3,
+            /// <summary>The time limit ran out with hiders still hiding (Task 29): they win.</summary>
+            TimeUp = 4,
         }
 
         [Tooltip("How long a giant holds X (or F11 in the Editor) to start or end a game.")]
         [SerializeField] float m_HoldSeconds = 1.5f;
         [Tooltip("After a start, wait this long before checking whether the game is over (modes settle).")]
         [SerializeField] float m_StartGraceSeconds = 3f;
-        [Tooltip("How long everyone sees the result after a game ends.")]
-        [SerializeField] float m_ResultSeconds = 6f;
+        [Tooltip("How long everyone sees the end screen (winner/loser and stats) after a game ends.")]
+        [SerializeField] float m_ResultSeconds = 10f;
+        [Tooltip("The last this-many seconds of the time limit count down in big numbers above everyone's view.")]
+        [SerializeField] float m_FinalCountdownSeconds = 10f;
 
         public static HideAndSeekGame Instance { get; private set; }
 
@@ -83,6 +89,23 @@ namespace FinalProject.Players
 
         static float CountdownSeconds => Mathf.Max(0f, TableTopSettings.Instance.GameCountdownSeconds);
 
+        /// <summary>The time limit in seconds after the countdown (Task 29), or 0 for none.</summary>
+        public static float GameDuration => Mathf.Max(0f, TableTopSettings.Instance.GameDurationSeconds);
+
+        /// <summary>Seconds of seeking left on this headset's clock, or -1 when there's no time limit or no game.</summary>
+        public float SecondsLeft => !IsRunning || GameDuration <= 0f ? -1f
+            : Mathf.Clamp(SeekStartedAtLocal + GameDuration - Time.unscaledTime, 0f, GameDuration);
+
+        /// <summary>This player's result in the last game that ended (end screen), None if none.</summary>
+        public PlayerOutcome LocalOutcome { get; private set; }
+
+        /// <summary>m:ss</summary>
+        public static string Clock(float seconds)
+        {
+            var whole = Mathf.Max(0, Mathf.CeilToInt(seconds - 0.001f));
+            return $"{whole / 60}:{whole % 60:00}";
+        }
+
         /// <summary>How far the start/end hold has got, 0 to 1 (StatusHud draws it).</summary>
         public float HoldProgress => m_HoldFired ? 0f : Mathf.Clamp01(m_Held / Mathf.Max(0.01f, m_HoldSeconds));
 
@@ -96,7 +119,28 @@ namespace FinalProject.Players
         TextMeshPro m_Banner;
         Transform m_Head;
         int m_LastCountdownSecond = -1;
+        int m_LastFinalSecond = -1;
         bool m_GoShown;
+
+        // Game record (Task 29). Every headset keeps its own: who was hiding and seeking when seeking
+        // started, and every catch it hears (TableTopAvatarSync.Caught reaches every headset). No extra
+        // network traffic; a player who joins mid-game only knows the catches since they joined.
+        sealed class HiderRecord
+        {
+            public int UserId;
+            public byte Color;
+            public bool Caught;
+            public float CaughtAt;      // seconds into seeking
+            public int CaughtBy = -1;
+            public byte CaughtByColor;
+            public bool Left;           // emergency exit or disconnected
+        }
+
+        readonly List<HiderRecord> m_Hiders = new List<HiderRecord>();
+        readonly List<int> m_Seekers = new List<int>();
+        int m_RecordRound = -1;         // the Round m_Hiders / m_Seekers belong to
+        float m_SeekDuration;
+        string m_ResultText;
 
         protected override void Awake()
         {
@@ -115,10 +159,16 @@ namespace FinalProject.Players
             Unhook();
         }
 
+        void OnEnable() => TableTopAvatarSync.Caught += OnCaught;
+
+        void OnDisable() => TableTopAvatarSync.Caught -= OnCaught;
+
         void Update()
         {
             HookModeController();
             HandleHold();
+            if (IsSeeking && m_RecordRound != Round)
+                StartRecord();
             if (IsRunning && IsMine)
                 CheckForEnd();
         }
@@ -140,22 +190,24 @@ namespace FinalProject.Players
             if (m_Banner == null)
                 m_Banner = CreateBanner();
 
-            var text = BannerText();
+            var text = BannerText(out var minor);
             var show = text != null && m_Head != null;
             if (m_Banner.gameObject.activeSelf != show)
             {
                 m_Banner.gameObject.SetActive(show);
                 if (show)
-                    PlaceBanner(1f); // appear in front of the player, then follow smoothly
+                    PlaceBanner(1f, minor); // appear in front of the player, then follow smoothly
             }
             if (!show)
                 return;
             m_Banner.text = text;
-            PlaceBanner(1f - Mathf.Exp(-4f * Time.unscaledDeltaTime));
+            PlaceBanner(1f - Mathf.Exp(-4f * Time.unscaledDeltaTime), minor);
         }
 
-        string BannerText()
+        /// <param name="minor">True for the last seconds of the time limit: smaller and higher, so the giant can still see the city.</param>
+        string BannerText(out bool minor)
         {
+            minor = false;
             var tiny = LocalModeController.Instance != null && LocalModeController.Instance.Mode == PlayerMode.Tiny;
             if (IsCountdown)
             {
@@ -180,18 +232,35 @@ namespace FinalProject.Players
                 return "<color=#FF5555><b>Game has started!</b></color>\n<size=55%>" +
                        (tiny ? "Don't get caught" : "Find them and grab them") + "</size>";
             }
-            if (!IsRunning && Time.unscaledTime - m_EndedAt < 4f)
-                return ResultLine();
+            // The last seconds of the time limit (Task 29).
+            var timeLeft = SecondsLeft; // not "left": the countdown block above already uses that name
+            if (IsSeeking && timeLeft >= 0f && timeLeft <= m_FinalCountdownSeconds)
+            {
+                var second = Mathf.CeilToInt(timeLeft);
+                if (second != m_LastFinalSecond)
+                {
+                    m_LastFinalSecond = second;
+                    Buzz(0.2f, 0.05f);
+                }
+                minor = true;
+                return $"<size=50%><color=#FFD27F><size=150%><b>{second}</b></size>\n" +
+                       (tiny ? "Hang on! Almost there" : "Hurry! Time's almost up") + "</color></size>";
+            }
+            m_LastFinalSecond = -1;
+
+            // End screen: winner / loser and stats (Task 29).
+            if (!IsRunning && m_ResultText != null && Time.unscaledTime - m_EndedAt < m_ResultSeconds)
+                return m_ResultText;
             return null;
         }
 
-        void PlaceBanner(float t)
+        void PlaceBanner(float t, bool minor)
         {
             var forward = Vector3.ProjectOnPlane(m_Head.forward, Vector3.up);
             if (forward.sqrMagnitude < 1e-4f)
                 forward = Vector3.ProjectOnPlane(m_Head.up, Vector3.up); // looking straight down
             forward.Normalize();
-            var target = m_Head.position + forward * 1f + Vector3.up * 0.12f;
+            var target = m_Head.position + forward * 1f + Vector3.up * (minor ? 0.4f : 0.12f);
             var bannerTransform = m_Banner.transform;
             bannerTransform.position = Vector3.Lerp(bannerTransform.position, target, t);
             var away = bannerTransform.position - m_Head.position;
@@ -289,6 +358,7 @@ namespace FinalProject.Players
             IsRunning = true;
             LastEndReason = EndReason.None;
             m_StartedAt = Time.unscaledTime;
+            ResetRecord();
             Debug.Log($"[HideAndSeekGame] Round {Round} started: {hiding} hiding, {giants} giant(s).", this);
             Buzz();
             return true;
@@ -304,6 +374,7 @@ namespace FinalProject.Players
             LastEndReason = reason;
             m_EndedAt = Time.unscaledTime;
             Debug.Log($"[HideAndSeekGame] Round {Round} over: {reason}.", this);
+            FinishRecord();
             Buzz();
         }
 
@@ -332,6 +403,8 @@ namespace FinalProject.Players
                 EndGame(EndReason.AllCaught);
             else if (giants == 0)
                 EndGame(EndReason.NoGiantLeft);
+            else if (GameDuration > 0f && SecondsLeft <= 0f)
+                EndGame(EndReason.TimeUp); // hiders still hiding when time runs out win (Task 29)
         }
 
         /// <summary>Players in the room by mode (aligned ones only: an unaligned headset isn't at the table yet).</summary>
@@ -351,6 +424,168 @@ namespace FinalProject.Players
             }
         }
 
+        // ---------------------------------------------------------------- game record and end screen (Task 29)
+
+        void ResetRecord()
+        {
+            m_Hiders.Clear();
+            m_Seekers.Clear();
+            m_RecordRound = -1;
+            m_ResultText = null;
+            LocalOutcome = PlayerOutcome.None;
+        }
+
+        /// <summary>When seeking starts: who is hiding and who is seeking (aligned players only).</summary>
+        void StartRecord()
+        {
+            ResetRecord();
+            m_RecordRound = Round;
+            foreach (var avatar in PlayerRegistry.All)
+            {
+                if (avatar == null || !avatar.HasState || !avatar.State.IsAligned || avatar.UserId < 0)
+                    continue;
+                if (avatar.State.Mode == PlayerMode.Tiny)
+                    m_Hiders.Add(new HiderRecord { UserId = avatar.UserId, Color = avatar.State.ColorIndex });
+                else if (avatar.State.Mode == PlayerMode.Giant)
+                    m_Seekers.Add(avatar.UserId);
+            }
+        }
+
+        void OnCaught(TableTopAvatarSync tiny, int giantUserId)
+        {
+            if (tiny == null || !IsRunning || m_RecordRound != Round)
+                return;
+            var record = m_Hiders.Find(h => h.UserId == tiny.UserId);
+            if (record == null || record.Caught)
+                return;
+            record.Caught = true;
+            record.CaughtAt = Mathf.Max(0f, Time.unscaledTime - SeekStartedAtLocal);
+            record.CaughtBy = giantUserId;
+            if (PlayerRegistry.TryGet(giantUserId, out var giant) && giant.HasState)
+                record.CaughtByColor = giant.State.ColorIndex;
+        }
+
+        /// <summary>At the end: who survived or left, this player's outcome, and the end screen text.</summary>
+        void FinishRecord()
+        {
+            var recorded = m_RecordRound == Round;
+            m_SeekDuration = recorded ? Mathf.Max(0f, Time.unscaledTime - SeekStartedAtLocal) : 0f;
+            if (GameDuration > 0f)
+                m_SeekDuration = Mathf.Min(m_SeekDuration, GameDuration);
+            foreach (var hider in m_Hiders)
+            {
+                if (hider.Caught)
+                    continue;
+                var stillHiding = PlayerRegistry.TryGet(hider.UserId, out var avatar) && avatar.HasState &&
+                                  avatar.State.Mode == PlayerMode.Tiny;
+                hider.Left = !stillHiding;
+            }
+
+            var me = PlayerRegistry.Local;
+            var myId = me != null ? me.UserId : -1;
+            var mine = recorded ? m_Hiders.Find(h => h.UserId == myId) : null;
+            var wasSeeker = recorded && m_Seekers.Contains(myId);
+            LocalOutcome = GameOutcome.For(LastEndReason, mine != null, wasSeeker,
+                mine != null && mine.Caught, mine != null && mine.Left);
+            m_ResultText = BuildResultText(myId, mine, wasSeeker, recorded);
+            Debug.Log($"[HideAndSeekGame] Round {Round}: {LocalOutcome} ({LastEndReason}, {m_SeekDuration:F0} s).", this);
+        }
+
+        string BuildResultText(int myId, HiderRecord mine, bool wasSeeker, bool recorded)
+        {
+            var text = new StringBuilder();
+            switch (LocalOutcome)
+            {
+                case PlayerOutcome.Win: text.Append("<size=130%><color=#FFD700><b>YOU WIN!</b></color></size>\n"); break;
+                case PlayerOutcome.Lose: text.Append("<size=130%><color=#FF4D4D><b>YOU LOSE</b></color></size>\n"); break;
+                default: text.Append(LastEndReason == EndReason.StoppedByGiant ? "<b>Game stopped</b>\n" : "<b>GAME OVER</b>\n"); break;
+            }
+
+            var survivors = 0;
+            foreach (var h in m_Hiders)
+                if (!h.Caught && !h.Left)
+                    survivors++;
+
+            string why;
+            if (mine != null && mine.Caught)
+                why = $"Caught by {Named(mine.CaughtByColor)} at {Clock(mine.CaughtAt)}" +
+                      (survivors > 0 ? $". {survivors} hider{(survivors == 1 ? "" : "s")} got away" : "");
+            else if (mine != null && mine.Left)
+                why = "You left the game";
+            else if (mine != null)
+                why = LastEndReason == EndReason.NoGiantLeft ? "The giant left. You survived!" : "You survived until time ran out!";
+            else if (wasSeeker && LastEndReason == EndReason.AllCaught)
+                why = $"You caught everyone in {Clock(m_SeekDuration)}!";
+            else if (wasSeeker && LastEndReason == EndReason.TimeUp)
+                why = $"Time's up! {survivors} hider{(survivors == 1 ? "" : "s")} got away";
+            else if (LastEndReason == EndReason.StoppedByGiant)
+                why = "A giant stopped the game";
+            else
+                why = StripTags(ResultLine());
+            if (!string.IsNullOrEmpty(why))
+                text.Append("<size=55%>").Append(why).Append("</size>\n");
+
+            if (recorded && m_Hiders.Count > 0)
+            {
+                text.Append("<size=40%><color=#DDDDDD>Time: ").Append(Clock(m_SeekDuration)).Append("</color>\n");
+
+                // Survivors first, then the caught from latest to earliest, then those who left.
+                var order = new List<HiderRecord>(m_Hiders);
+                order.Sort((a, b) => Rank(b).CompareTo(Rank(a)));
+                foreach (var h in order)
+                {
+                    text.Append(Named(h.Color)).Append(h.UserId == myId ? " (you)" : "").Append(": ");
+                    if (h.Caught)
+                        text.Append("caught at ").Append(Clock(h.CaughtAt)).Append(" by ").Append(Named(h.CaughtByColor));
+                    else if (h.Left)
+                        text.Append("left the game");
+                    else
+                        text.Append("<color=#FFD700>survived</color>");
+                    text.Append('\n');
+                }
+
+                if (m_Hiders.Count > 1)
+                {
+                    HiderRecord longest = null;
+                    foreach (var h in m_Hiders)
+                        if (!h.Left && (longest == null || HiddenFor(h) > HiddenFor(longest)))
+                            longest = h;
+                    if (longest != null)
+                        text.Append("Longest hidden: ").Append(Named(longest.Color)).Append(" (").Append(Clock(HiddenFor(longest))).Append(")\n");
+                }
+
+                // Catches per giant (caught players who joined the seekers included).
+                var catches = new Dictionary<byte, int>();
+                foreach (var h in m_Hiders)
+                    if (h.Caught)
+                        catches[h.CaughtByColor] = catches.TryGetValue(h.CaughtByColor, out var n) ? n + 1 : 1;
+                if (catches.Count > 0)
+                {
+                    text.Append("Catches: ");
+                    var first = true;
+                    foreach (var pair in catches)
+                    {
+                        text.Append(first ? "" : ", ").Append(Named(pair.Key)).Append(' ').Append(pair.Value);
+                        first = false;
+                    }
+                    text.Append('\n');
+                }
+                text.Append("</size>");
+            }
+            return text.ToString();
+        }
+
+        float HiddenFor(HiderRecord h) => h.Caught ? h.CaughtAt : m_SeekDuration;
+
+        // Sort key for the end screen (higher first): survivors, then the caught (later catches higher), then those who left.
+        float Rank(HiderRecord h) => h.Left ? -1f : h.Caught ? h.CaughtAt : 100000f;
+
+        static string Named(byte colorIndex) =>
+            $"<color=#{ColorUtility.ToHtmlStringRGB(TableTopAvatarView.PaletteColor(colorIndex))}>{TableTopAvatarView.PaletteName(colorIndex)}</color>";
+
+        static string StripTags(string richText) =>
+            richText == null ? null : System.Text.RegularExpressions.Regex.Replace(richText, "<[^>]+>", "");
+
         // ---------------------------------------------------------------- HUD text
 
         /// <summary>Game line for a giant's status text (StatusHud), or null for nothing.</summary>
@@ -364,7 +599,8 @@ namespace FinalProject.Players
             if (IsCountdown)
                 return $"<color=#FFD27F>Starting in {Mathf.CeilToInt(SeekStartedAtLocal - Time.unscaledTime)} s: {hiding} hiding</color>  <color=#AAAAAA>hold X to cancel</color>" + HoldBar();
             if (IsRunning)
-                return $"<color=#FF5555>Game on: {hiding} hiding</color>  <color=#AAAAAA>hold X to end</color>" + HoldBar();
+                return $"<color=#FF5555>Game on: {hiding} hiding" + (SecondsLeft >= 0f ? $", {Clock(SecondsLeft)} left" : "") +
+                       "</color>  <color=#AAAAAA>hold X to end</color>" + HoldBar();
             return hiding > 0
                 ? $"<color=#FFFFFF>{hiding} hiding. Hold <b>X</b> to start the game</color>" + HoldBar()
                 : "<color=#AAAAAA>Hiders: shrink in, then the giant holds X to start</color>";
@@ -379,7 +615,7 @@ namespace FinalProject.Players
                 return null;
             if (IsCountdown)
                 return $"<color=#FFD27F>Hide! Seeking starts in {Mathf.CeilToInt(SeekStartedAtLocal - Time.unscaledTime)} s</color>";
-            var line = "<color=#FF5555>Game on! Hide, don't get caught</color>";
+            var line = "<color=#FF5555>Game on! Hide, don't get caught" + (SecondsLeft >= 0f ? $" ({Clock(SecondsLeft)} left)" : "") + "</color>";
             var pings = HiderPings.Instance;
             if (pings != null && pings.SecondsToNextPing >= 0f)
                 line += $"\n<color=#FFD27F>The giant sees where you are in {Mathf.CeilToInt(pings.SecondsToNextPing)} s</color>";
@@ -393,6 +629,7 @@ namespace FinalProject.Players
                 case EndReason.AllCaught: return "<color=#FFD700>Everyone was caught: the giant wins!</color>";
                 case EndReason.StoppedByGiant: return "<color=#AAAAAA>Game stopped</color>";
                 case EndReason.NoGiantLeft: return "<color=#AAAAAA>Game over: no giant left</color>";
+                case EndReason.TimeUp: return "<color=#FFD700>Time's up: the hiders win!</color>";
                 default: return null;
             }
         }
@@ -449,12 +686,14 @@ namespace FinalProject.Players
             if (started)
             {
                 m_StartedAt = Time.unscaledTime;
+                ResetRecord();
                 if (!receivingPackedState)
                     Buzz();
             }
             if (ended && !receivingPackedState)
             {
                 m_EndedAt = Time.unscaledTime;
+                FinishRecord();
                 Buzz();
             }
         }

@@ -32,6 +32,11 @@ namespace FinalProject.Players
         /// <summary>A player's color by palette index (ShrinkFigure uses it so the figure matches your avatar).</summary>
         public static Color PaletteColor(int index) => k_Palette[((index % PaletteSize) + PaletteSize) % PaletteSize];
 
+        static readonly string[] k_PaletteNames = { "Orange", "Cyan", "Magenta", "Yellow", "Lime", "Violet" };
+
+        /// <summary>A player's color name by palette index, for the end-of-game results (players have no names).</summary>
+        public static string PaletteName(int index) => k_PaletteNames[((index % PaletteSize) + PaletteSize) % PaletteSize];
+
         static readonly int k_BaseColorId = Shader.PropertyToID("_BaseColor");
         static readonly int k_ColorId = Shader.PropertyToID("_Color");
 

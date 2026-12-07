@@ -44,8 +44,11 @@ namespace FinalProject
         [Tooltip("After a giant starts a game, this many seconds of countdown before seeking starts: hiders are invisible to giants, nobody can be caught, no pings.")]
         public float GameCountdownSeconds = 10f;
 
-        [Tooltip("During a game, giants see a marker where each hider was, refreshed this often (seconds). 0 = no pings.")]
-        public float HiderPingSeconds = 5f;
+        [Tooltip("How long the giant has to catch everyone, in seconds after the countdown (Task 29). Hiders still hiding when it runs out win. 0 = no time limit.")]
+        public float GameDurationSeconds = 120f;
+
+        [Tooltip("During a game, giants see a marker where each hider was, refreshed this often (seconds). 0 = no pings. 15 since 7 Dec 2026 (Alan, after playtests; was 5).")]
+        public float HiderPingSeconds = 15f;
 
         [Tooltip("During a game, giants don't see hiders' live avatars, only the pings. Off = live avatars and pings.")]
         public bool HideHidersFromGiants = false;
