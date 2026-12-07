@@ -24,7 +24,11 @@ namespace FinalProject.Editor
     /// level at y = 0, its long side along the board's X axis, so it goes under the "Board" root as is.
     /// This builder only adds what the model can't carry:
     ///   - a MeshCollider on every mesh except the road paint, so tiny players walk on the streets,
-    ///     floors, stairs and bridges (Meta's Locomotor collides with Default and BoardWalkable);
+    ///     floors, stairs and bridges (Meta's Locomotor collides with Default and BoardWalkable).
+    ///     A mesh with a child named "&lt;its name&gt;_Collider" (each tower floor) collides through that
+    ///     child instead: the child is the same floor with a smooth ramp in place of each stair flight,
+    ///     so tiny players slide up the stairs. The child gets the MeshCollider and loses its renderer;
+    ///     the visible floor gets no collider;
     ///   - the physics layer <see cref="WalkableLayerName"/> on the street and sidewalk meshes only, so
     ///     the shrink laser (Task 7) drops tiny players on the streets, never on a roof or a bridge;
     ///   - a tall invisible collider over the border wall, so tiny players can't climb or jump off;
@@ -56,6 +60,7 @@ namespace FinalProject.Editor
         // Model object names (build_city.py).
         static readonly string[] k_WalkableParts = { "Ground", "Sidewalks" };
         const string k_NoColliderPart = "RoadMarkings"; // paint just above the road: nothing to stand on
+        const string k_ColliderSuffix = "_Collider";    // collision-only mesh for its parent (build_city.py)
 
         // Border wall (build_city.py BORDER_T in city meters; S = 45). The visible wall is 1 city meter
         // high; its collider reaches 4 city meters.
@@ -88,12 +93,21 @@ namespace FinalProject.Editor
                 city.name = "City";
 
                 var colliders = 0;
+                var collisionMeshes = 0;
                 foreach (var filter in city.GetComponentsInChildren<MeshFilter>(true))
                 {
                     var go = filter.gameObject;
                     go.isStatic = false;
                     if (HasAncestorNamed(go.transform, k_NoColliderPart, city.transform))
                         continue;
+                    if (go.name.EndsWith(k_ColliderSuffix))
+                    {
+                        // Collision only: never drawn.
+                        Object.DestroyImmediate(go.GetComponent<MeshRenderer>());
+                        collisionMeshes++;
+                    }
+                    else if (go.transform.Find(go.name + k_ColliderSuffix) != null)
+                        continue; // its _Collider child collides for it
                     go.AddComponent<MeshCollider>().sharedMesh = filter.sharedMesh;
                     colliders++;
                 }
@@ -125,7 +139,7 @@ namespace FinalProject.Editor
                 var bridges = FindChild(city.transform, "Bridges");
                 Debug.Log($"[BoardBuilder] Built {PrefabPath} from {CityModelPath}: " +
                           $"{(buildings != null ? buildings.childCount : 0)} buildings, {(bridges != null ? bridges.childCount : 0)} bridges, " +
-                          $"{colliders} mesh colliders, {walkableParts} walkable parts on '{WalkableLayerName}'.");
+                          $"{colliders} mesh colliders ({collisionMeshes} collision-only meshes with stair ramps), {walkableParts} walkable parts on '{WalkableLayerName}'.");
                 return prefab;
             }
             finally

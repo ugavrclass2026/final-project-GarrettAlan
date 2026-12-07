@@ -15,7 +15,8 @@ Scale (the one rule that keeps giants and tiny players consistent):
     table meters: the map is 1.25 x 0.85 m, every tower floor is exactly 0.10 m (4.5 m to a tiny
     player), towers have 3-6 floors (0.3-0.6 m). Doors, stair steps, sidewalks and bridges are
     sized for a 1.8 m person at S = 45 and stay usable for S = 40-50 (Meta Locomotor max step
-    0.3 m, max slope 50 deg; risers here are 0.1875 m at 37 deg).
+    0.3 m, max slope 50 deg; risers here are 0.1875 m at 37 deg). Tiny players don't climb the
+    steps themselves: each floor's collision mesh has a smooth ramp through the step edges instead.
 
 Layout: straight, axis-aligned roads: an avenue along the long side, street A crossing the whole
 board and street B meeting the avenue from the north only (a T junction), so the five blocks differ
@@ -26,7 +27,14 @@ a small plaza with trees. Every building's front door faces its nearest street.
 
 Every tower floor is its own mesh (<Tower>_Floor_<n>): slab, walls with open window holes (no glass,
 so you can see in and out with no transparency cost on Quest), and a switchback stair to the next
-floor. The top floor's stair leads to the roof (<Tower>_Roof: slab, parapet, stair hut). Houses have
+floor. About 30% of the floors that are neither the bottom floor nor a bridge floor are a windowless
+variant: same walls, no window holes (picked with their own random stream, so the layout is the
+same). The top floor's stair comes up through an open stairwell onto the flat roof (<Tower>_Roof:
+slab, parapet, one straight wall beside the opening over the top flight, as high and thick as the
+parapet). Each floor has a child <Tower>_Floor_<n>_Collider: the
+same floor without the steps, plus a sloped slab (ramp) along each flight, so tiny players slide up
+the stairs instead of stepping; BoardBuilder (Unity) gives it a MeshCollider and no renderer, and gives
+the visible floor no collider. Houses have
 one floor plus a separate <House>_Roof. Up to six pairs of neighbouring towers get a doorway on a
 shared floor and a short bridge (1.8 m wide, 1.6-2.6 m long) across the alley between them. No cars, no detachable roofs (yet).
 """
@@ -64,7 +72,7 @@ TREAD = 0.25                      # 37 deg, under the Locomotor's 50 deg slope l
 RUN = 11 * TREAD                  # 2.75
 LANDING = 1.1
 LANE_W, DIV_W, CORE_WALL = 1.0, 0.1, 0.15   # stair core 2.25 x 3.85 m, fits a 6.4 m tower
-HUT_H = 3.0                       # stair hut on tower roofs
+RAMP_T = 0.3                      # thickness of the invisible stair ramp (collider only)
 PARAPET_H = 1.0
 BRIDGE_W, BRIDGE_MAX_GAP = 1.8, 2.8
 MAX_BRIDGES = 6
@@ -75,6 +83,9 @@ FLOOR_CHOICES = [3, 4, 4, 5, 5, 6, 6]
 
 rng = random.Random(SEED)
 nprng = np.random.default_rng(SEED)
+# Separate stream for picking windowless floors, so that choice never shifts the layout's random numbers.
+blank_rng = random.Random(SEED * 1000 + 7)
+BLANK_P = 0.3                     # chance that an eligible tower floor has no windows
 
 
 def log(*a):
@@ -330,6 +341,32 @@ def cleanup(me):
     bm.free()
 
 
+class Tee:
+    """Sends the same geometry to several MBs (the visible floor and its collision mesh)."""
+
+    def __init__(self, *mbs):
+        self.mbs = mbs
+
+    def box(self, *a):
+        for m in self.mbs:
+            m.box(*a)
+
+
+def sloped_slab(mb, x0, x1, ya, za, yb, zb, thickness, mat):
+    """A slab of the given vertical thickness whose top runs straight from (y = ya, z = za) to
+    (y = yb, z = zb) across x0..x1: the stair ramp."""
+    top = [Vector(p) for p in ((x0, ya, za), (x1, ya, za), (x1, yb, zb), (x0, yb, zb))]
+    if (top[1] - top[0]).cross(top[2] - top[0]).z < 0:
+        top.reverse()
+    down = Vector((0, 0, -thickness))
+    bot = [v + down for v in top]
+    mb.face(top, mat)
+    mb.face(list(reversed(bot)), mat)
+    for i in range(4):
+        a, b = i, (i + 1) % 4
+        mb.face([bot[a], bot[b], top[b], top[a]], mat)
+
+
 def empty(name, parent=None, location=(0, 0, 0), rot_z=0.0):
     e = bpy.data.objects.new(name, None)
     e.empty_display_size = 1.0
@@ -465,10 +502,11 @@ class Building:
         self.name, self.kind, self.rect, self.N, self.facade = name, kind, rect, floors, facade
         self.W, self.D = rect.w, rect.d
         self.sx = rng.choice((-1, 1))          # stair core in the back corner on +x (1) or -x (-1)
-        self.roof = "Hut" if kind == "Tower" else rng.choice(("Gable", "Gable", "Flat"))
+        self.roof = "Flat" if kind == "Tower" else rng.choice(("Gable", "Gable", "Flat"))
         self.bridge_doors = {}                 # floor index -> [(side, u0, u1)]
         self.bridges = 0
         self.want = set()                      # local walls with a bridge doorway that the stairs should avoid
+        self.blank = set()                     # floor indices built with no windows (pick_blank_floors)
 
     @property
     def tower(self):
@@ -695,6 +733,17 @@ def build_walls(mb, b, z0, z1, openings, band=True):
                 mb.box(x0, x1, y0, y1, v0, v1, "Trim")
 
 
+def pick_blank_floors(buildings):
+    """Windowless floor variant: any tower floor except the bottom one and floors with a bridge
+    doorway may be built with solid walls (no window holes), with chance BLANK_P each."""
+    for b in buildings:
+        if not b.tower:
+            continue
+        for k in range(1, b.N):
+            if k not in b.bridge_doors and blank_rng.random() < BLANK_P:
+                b.blank.add(k)
+
+
 def floor_openings(b, k, z0):
     walk = z0 + SLAB
     W, D, t = b.W, b.D, WALL_T
@@ -717,7 +766,8 @@ def floor_openings(b, k, z0):
         lo, hi = ((-W / 2 + t + 0.5, W / 2 - t - 0.5) if side in "SN"
                   else (-D / 2 + t + 0.5, D / 2 - t - 0.5))
         ops = [(u0, u1, walk, walk + DOOR_H) for u0, u1 in doors[side]]
-        ops += window_row(lo, hi, reserved[side], walk + sill, walk + head)
+        if k not in b.blank:
+            ops += window_row(lo, hi, reserved[side], walk + sill, walk + head)
         openings[side] = ops
     return openings
 
@@ -728,22 +778,28 @@ def core_holes(c):
     return [(l2[0], l2[1], c["y_start"], c["y_end"]), (x_lo, x_hi, c["y_end"], c["yin"])]
 
 
-def build_stairs(mb, b, z0):
+def build_stairs(mb, steps, ramp, b, z0):
+    """Landing and core walls go to mb (visible and collider), the steps to `steps` (visible only),
+    and one sloped slab per flight to `ramp` (collider only). Each ramp's top runs through the
+    front edges of its steps, from one tread before the first step to the top of the flight, so it
+    has the stair's own 37 deg slope and never sticks up above a step."""
     c = b.core()
     walk = z0 + SLAB
     l1, l2, dv, wl = c["lane1"], c["lane2"], c["div"], c["wall"]
     ys, ye, yin = c["y_start"], c["y_end"], c["yin"]
     stair = slab_fn("Trim")
+    land = walk + 12 * RISER
     # flight 1 (lane 1, solid): up from the floor to the landing
     for i in range(11):
-        mb.box(l1[0], l1[1], ys + i * TREAD, ys + (i + 1) * TREAD, walk, walk + (i + 1) * RISER, stair)
-    land = walk + 12 * RISER
+        steps.box(l1[0], l1[1], ys + i * TREAD, ys + (i + 1) * TREAD, walk, walk + (i + 1) * RISER, stair)
+    sloped_slab(ramp, l1[0], l1[1], ys - TREAD, walk, ye, land, RAMP_T, "Trim")
     x_lo, x_hi = min(l1[0], l2[0]), max(l1[1], l2[1])
     mb.box(x_lo, x_hi, ye, yin, land - 0.25, land, stair)
     # flight 2 (lane 2, stepped underside so the flight below keeps its headroom)
     for j in range(11):
         top = land + (j + 1) * RISER
-        mb.box(l2[0], l2[1], ye - (j + 1) * TREAD, ye - j * TREAD, top - RISER - 0.3, top, stair)
+        steps.box(l2[0], l2[1], ye - (j + 1) * TREAD, ye - j * TREAD, top - RISER - 0.3, top, stair)
+    sloped_slab(ramp, l2[0], l2[1], ye + TREAD, land, ys, land + 12 * RISER, RAMP_T, "Trim")
     core = lambda cc, n: "Trim" if abs(n.z) > 0.5 else "Interior"
     mb.box(dv[0], dv[1], ys, ye, z0, z0 + FLOOR_H, core)          # wall between the flights
     mb.box(wl[0], wl[1], ys, yin, z0, z0 + FLOOR_H, core)         # core wall on the room side
@@ -754,47 +810,38 @@ def build_tower(b, mats, parent):
     c = b.core()
     for k in range(b.N):
         z0 = k * FLOOR_H
-        mb = MB()
+        vis, col = MB(), MB()
+        both = Tee(vis, col)
         holes = core_holes(c) if k >= 1 else []
         top = "FloorTile" if k == 0 else "FloorWood"
         for x0, x1, y0, y1 in rect_minus(-W / 2 + t, W / 2 - t, -D / 2 + t, D / 2 - t, holes):
-            mb.box(x0, x1, y0, y1, z0, z0 + SLAB, slab_fn(top))
-        build_walls(mb, b, z0, z0 + FLOOR_H, floor_openings(b, k, z0))
-        build_stairs(mb, b, z0)
-        mb.build(f"{b.name}_Floor_{k + 1}", mats, parent, (0, 0, z0), origin=(0, 0, z0))
+            both.box(x0, x1, y0, y1, z0, z0 + SLAB, slab_fn(top))
+        build_walls(both, b, z0, z0 + FLOOR_H, floor_openings(b, k, z0))
+        build_stairs(both, vis, col, b, z0)
+        name = f"{b.name}_Floor_{k + 1}"
+        floor = vis.build(name, mats, parent, (0, 0, z0), origin=(0, 0, z0))
+        col.build(name + "_Collider", mats, floor, (0, 0, 0), origin=(0, 0, z0))
 
-    # roof: slab with the stair opening, parapet, and a hut over the stair
+    # roof: flat slab with one opening, the strip over the top flight from where it arrives to the
+    # back wall (the landing beside it is roofed over), a parapet all round, and one straight wall
+    # along the opening's inner side, as high and thick as the parapet; the parapet closes the
+    # opening's outer side and far end
     zr = b.N * FLOOR_H
     walk = zr + SLAB
     mb = MB()
     roof_slab = lambda cc, n: "RoofGravel" if n.z > 0.5 else ("Interior" if n.z < -0.5 else
                                                              wall_fn(W, D, b.facade)(cc, n))
-    for x0, x1, y0, y1 in rect_minus(-W / 2, W / 2, -D / 2, D / 2, core_holes(c)):
+    l2 = c["lane2"]
+    roof_hole = [(l2[0], l2[1], c["y_start"], c["yin"])]
+    for x0, x1, y0, y1 in rect_minus(-W / 2, W / 2, -D / 2, D / 2, roof_hole):
         mb.box(x0, x1, y0, y1, zr, walk, roof_slab)
     par = lambda cc, n: "Trim" if abs(n.z) > 0.5 else b.facade
-    cx = c["core_x"]
-    ys = c["y_start"] - CORE_WALL
-    side = b.stair_side()
-    for s, ((ulo, uhi), bounds) in wall_spans(W, D).items():
-        cut = None
-        if s == "N":
-            cut = (cx[0], cx[1])
-        elif s == side:
-            cut = (ys, uhi)
-        segs = [(ulo, uhi, PARAPET_H)] if cut is None else \
-            [(u0, u1, PARAPET_H) for u0, u1 in free_intervals(ulo, uhi, [cut])] + \
-            [(max(cut[0], ulo), min(cut[1], uhi), HUT_H)]
-        for u0, u1, h in segs:
-            x0, x1, y0, y1 = bounds(u0, u1, 0)
-            mb.box(x0, x1, y0, y1, walk, walk + h, par)
-    wl, dv, l1, l2 = c["wall"], c["div"], c["lane1"], c["lane2"]
-    mb.box(wl[0], wl[1], ys, c["yin"], walk, walk + HUT_H, par)          # hut side wall
-    hx0, hx1 = (wl[1], W / 2 - t) if b.sx > 0 else (-W / 2 + t, wl[0])
-    mb.box(hx0, hx1, ys, c["y_start"], walk + DOOR_H - 0.1, walk + HUT_H, par)   # door header
-    mb.box(dv[0], dv[1], c["y_start"], c["y_end"], walk, walk + HUT_H, par)      # keeps lane 1 off the stairwell
-    mb.box(l1[0], l1[1], c["y_end"] - 0.1, c["y_end"], walk, walk + 1.1, par)    # guard rail at the landing well
-    hut = lambda cc, n: "RoofGravel" if n.z > 0.5 else ("Trim" if abs(n.z) > 0.5 else b.facade)
-    mb.box(cx[0], cx[1], ys, D / 2, walk + HUT_H, walk + HUT_H + 0.2, hut)
+    for s_, ((ulo, uhi), bounds) in wall_spans(W, D).items():
+        x0, x1, y0, y1 = bounds(ulo, uhi, 0)
+        mb.box(x0, x1, y0, y1, walk, walk + PARAPET_H, par)
+    # the wall stands on the slab beside the opening, from its edge away from it (toward flight 1)
+    wx = (l2[0] - WALL_T, l2[0]) if c["div"][0] < l2[0] else (l2[1], l2[1] + WALL_T)
+    mb.box(wx[0], wx[1], c["y_start"], c["yin"], walk, walk + PARAPET_H, par)
     mb.build(f"{b.name}_Roof", mats, parent, (0, 0, zr), origin=(0, 0, zr))
 
 
@@ -946,6 +993,7 @@ def main():
 
     mats = make_materials()
     blocks, buildings, bridges, plaza = plan_city()
+    pick_blank_floors(buildings)
     root = empty("City")
     build_ground(blocks, mats, root)
     bgroup = empty("Buildings", root)
@@ -968,7 +1016,8 @@ def main():
     houses = [b for b in buildings if not b.tower]
     for b in buildings:
         log(f"{b.name}: {b.N} floor(s), {b.W / S:.3f} x {b.D / S:.3f} m footprint, "
-            f"height {(b.N * FLOOR_H + CURB_H) / S:.3f} m to the roof slab, roof {b.roof}")
+            f"height {(b.N * FLOOR_H + CURB_H) / S:.3f} m to the roof slab, roof {b.roof}"
+            + (f", no windows on floor(s) {', '.join(str(k + 1) for k in sorted(b.blank))}" if b.blank else ""))
     for br in bridges:
         log(f"bridge {br['a'].name} <-> {br['b'].name} on floor {br['k'] + 1}, "
             f"span {(br['g1'] - br['g0']) / S * 100:.1f} cm")
@@ -1001,6 +1050,9 @@ def render_previews(buildings, bridges):
         except TypeError:
             continue
     sc.render.resolution_x, sc.render.resolution_y = 1280, 800
+    for o in bpy.data.objects:
+        if o.name.endswith("_Collider"):
+            o.hide_render = True   # collision meshes are invisible in Unity too
     world = bpy.data.worlds.new("Sky")
     world.use_nodes = True
     world.node_tree.nodes["Background"].inputs[0].default_value = (0.65, 0.75, 0.9, 1)
