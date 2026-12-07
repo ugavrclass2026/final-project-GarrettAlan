@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace FinalProject.Tests
 {
-    /// <summary>Which city objects get the hand cutaway (Task 28): towers (with their roofs and balconies) and bridges; nothing else.</summary>
+    /// <summary>Which city objects get the hand cutaway (Task 28): towers (with their roofs and balconies), bridges and houses; nothing else.</summary>
     public class HandCutawayTargetsTests
     {
         GameObject m_City;
@@ -53,17 +53,17 @@ namespace FinalProject.Tests
         }
 
         [Test]
-        public void HouseRoof_IsNotTarget()
+        public void HouseRoof_IsTarget()
         {
             var house = Add("House_02", Buildings);
-            Assert.IsFalse(HandCutawayTargets.IsTarget(Add("House_02_Roof", house)));
+            Assert.IsTrue(HandCutawayTargets.IsTarget(Add("House_02_Roof", house)));
         }
 
         [Test]
-        public void HouseFloor_IsNotTarget()
+        public void HouseFloor_IsTarget()
         {
             var house = Add("House_02", Buildings);
-            Assert.IsFalse(HandCutawayTargets.IsTarget(Add("House_02_Floor_1", house)));
+            Assert.IsTrue(HandCutawayTargets.IsTarget(Add("House_02_Floor_1", house)));
         }
 
         [Test]

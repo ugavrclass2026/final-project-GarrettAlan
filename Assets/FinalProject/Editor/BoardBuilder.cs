@@ -38,7 +38,7 @@ namespace FinalProject.Editor
     ///     (<see cref="BalconyPrefabBuilder"/>) as a child of the chosen floor, at zero position and
     ///     rotation 0 or 180 about the floor's Z (its up axis);
     ///   - the hand cutaway (Task 28): <see cref="HandCutaway"/> on the root, and every renderer that
-    ///     <see cref="HandCutawayTargets"/> picks (towers with their roofs and balconies, bridges)
+    ///     <see cref="HandCutawayTargets"/> picks (towers with their roofs and balconies, bridges, houses)
     ///     switched to a twin of its material on the <see cref="CutawayShaderName"/> shader, saved in
     ///     <see cref="CutawayMaterialFolder"/> as "&lt;material&gt;_Cutaway.mat" with the original's
     ///     texture and values. The original materials (inside the FBX files) are unchanged and still
@@ -50,11 +50,13 @@ namespace FinalProject.Editor
     ///     the arrow in the Hierarchy. Positions are board meters (street level y = 0).
     /// Nothing on the board is static-batched: the board moves with the anchor and scales for tiny mode.
     ///
-    /// Liftable roofs (Task 5, design §5.8): the roofs of the small one-floor houses
-    /// ("House_NN_Roof", see <see cref="AddHouseRoofs"/>) get <see cref="LiftableRoof"/> with a
-    /// Meta Interaction SDK grab (<see cref="AddRoofGrab"/>, Task 19) and a VelNet scene object each
+    /// Liftable roofs (Task 5, design §5.8): none on the board. On 7 Dec 2026 the three house
+    /// roofs were made liftable; Garrett took them off again the same day (the call to <see cref="AddHouseRoofs"/> is
+    /// gone). The code is kept so they can come back with one line in <see cref="Build"/>:
+    /// <see cref="AddHouseRoofs"/> gives each "House_NN_Roof" <see cref="LiftableRoof"/> with a
+    /// Meta Interaction SDK grab (<see cref="AddRoofGrab"/>, Task 19) and a VelNet scene object
     /// (<see cref="AddRoofNetworking"/>, Task 5 Part B, ids from <see cref="FirstRoofSceneNetworkId"/>
-    /// in name order). Tower roofs and floors stay fixed.
+    /// in name order).
     /// </summary>
     public static class BoardBuilder
     {
@@ -182,7 +184,6 @@ namespace FinalProject.Editor
 
                 AddBorderColliders(root.transform);
                 var balconies = AddBalconies(city.transform);
-                var roofs = AddHouseRoofs(city.transform);
                 var cutawayRenderers = ApplyHandCutawayMaterials(city.transform, out var cutawayMaterials);
                 var extras = AddBoardExtras(root.transform, extrasPrefab);
 
@@ -197,7 +198,7 @@ namespace FinalProject.Editor
                 var bridges = FindChild(city.transform, "Bridges");
                 Debug.Log($"[BoardBuilder] Built {PrefabPath} from {CityModelPath}: " +
                           $"{(buildings != null ? buildings.childCount : 0)} buildings, {(bridges != null ? bridges.childCount : 0)} bridges, " +
-                          $"{colliders} mesh colliders ({collisionMeshes} collision-only meshes with stair ramps), {walkableParts} walkable parts on '{WalkableLayerName}', {balconies} balconies, {roofs} liftable house roofs, " +
+                          $"{colliders} mesh colliders ({collisionMeshes} collision-only meshes with stair ramps), {walkableParts} walkable parts on '{WalkableLayerName}', {balconies} balconies, " +
                           $"hand cutaway on {cutawayRenderers} renderers ({cutawayMaterials} materials), " +
                           $"Board Extras with {extras} object(s) ({TeleportPadCount(extrasPrefab)} teleport pads, {LaunchPadCount(extrasPrefab)} launch pads).");
                 return prefab;
@@ -419,7 +420,8 @@ namespace FinalProject.Editor
         /// every build gives the same roof the same VelNet id. The roof's MeshCollider (added above)
         /// stays: tiny players can stand on it, and the grab uses it too. Grabbed by hand (pinch, palm)
         /// or controller grip only, never by the controller ray (Garrett, 2026-12-07): no
-        /// RayGrabInteraction. Returns the number of roofs.
+        /// RayGrabInteraction. Returns the number of roofs. Not called since Garrett removed the
+        /// liftable roofs (7 Dec 2026); call it from <see cref="Build"/> to bring them back.
         /// </summary>
         static int AddHouseRoofs(Transform city)
         {

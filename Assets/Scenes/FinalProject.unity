@@ -618,7 +618,7 @@ MonoBehaviour:
   m_RealignAction:
     m_UseReference: 0
     m_Action:
-      m_Name: 
+      m_Name: Realign
       m_Type: 0
       m_ExpectedControlType: 
       m_Id: 0a895b90-dcd5-4aa3-8305-a3c6fd67de21
