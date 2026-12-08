@@ -84,10 +84,12 @@ namespace FinalProject.Editor
         const string k_ColliderSuffix = "_Collider";    // collision-only mesh for its parent (build_city.py)
 
         // Border wall (build_city.py BORDER_T in city meters; S = 45). The visible wall is 1 city meter
-        // high; its collider reaches 4 city meters.
+        // high; its collider reaches 40 city meters (0.89 m), well above the tallest roof (6 floors x 4.5
+        // + slab 0.2 + parapet 1.0 = 28.2 city m), so nobody can jump off a roof over it.
         const float k_CityScale = 45f;
         const float k_BorderThickness = 0.4f / k_CityScale;
-        const float k_BorderColliderHeight = 4f / k_CityScale;
+        const float k_BorderColliderHeight = 40f / k_CityScale;
+        const int k_IgnoreRaycastLayer = 2;
 
         /// <summary>
         /// Balconies on the board, as Garrett placed them by hand in the scene on 7 Dec 2026 (Task 23
@@ -307,12 +309,15 @@ namespace FinalProject.Editor
 
         /// <summary>
         /// Four invisible box colliders over the border wall, from the street up to
-        /// <see cref="k_BorderColliderHeight"/>, on the Default layer (the Locomotor collides with it).
+        /// <see cref="k_BorderColliderHeight"/>, on the Ignore Raycast layer: Meta's Locomotor still
+        /// collides with it (its mask includes Ignore Raycast), but the shrink laser and the giant's
+        /// reach check look past it, so the walls never block aiming at a street or grabbing over the edge.
         /// </summary>
         static void AddBorderColliders(Transform board)
         {
             var group = new GameObject("Border Colliders").transform;
             group.SetParent(board, false);
+            group.gameObject.layer = k_IgnoreRaycastLayer;
             var h = BoardDimensions.HalfExtents;
             const float t = k_BorderThickness;
             const float y = k_BorderColliderHeight;
@@ -324,6 +329,7 @@ namespace FinalProject.Editor
             void Add(string name, Vector3 min, Vector3 max)
             {
                 var box = new GameObject(name).AddComponent<BoxCollider>();
+                box.gameObject.layer = k_IgnoreRaycastLayer;
                 box.transform.SetParent(group, false);
                 box.center = (min + max) / 2f;
                 box.size = max - min;
