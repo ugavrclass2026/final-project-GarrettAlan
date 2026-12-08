@@ -14,7 +14,9 @@ namespace FinalProject.Spectator
     /// (XR rig, alignment, tiny mode, AR session, debug visuals) are deactivated before their own Awake,
     /// and the spectator camera is switched on. The board's anchor is put at the origin and counts as
     /// aligned, so the board shows and every player's anchor-space pose lands on it. NetworkBootstrap
-    /// spawns no avatar, so headsets never see the spectator. Escape quits the Windows player.
+    /// spawns no avatar, so headsets never see the spectator. The Windows player starts fullscreen at the
+    /// monitor's resolution (<see cref="WantsWindowed"/>), F11 switches to a resizable window and back,
+    /// Escape quits.
     /// </summary>
     [DefaultExecutionOrder(-32000)]
     [DisallowMultipleComponent]
@@ -76,6 +78,34 @@ namespace FinalProject.Spectator
             if (m_SpectatorCamera != null)
                 m_SpectatorCamera.SetActive(true);
             Application.runInBackground = true; // keep receiving while the window isn't focused
+            if (!Application.isEditor && !WantsWindowed(Environment.GetCommandLineArgs()))
+                GoFullscreen();
+        }
+
+        /// <summary>
+        /// True when the command line asks for a window (-windowed, or Unity's own -screen-fullscreen).
+        /// Otherwise the spectator always starts fullscreen at the monitor's resolution, whatever size
+        /// Windows remembered from an earlier run (Unity keeps the last window size per app in the registry).
+        /// </summary>
+        public static bool WantsWindowed(string[] args) =>
+            args != null && (Array.IndexOf(args, "-windowed") >= 0 || Array.IndexOf(args, "-screen-fullscreen") >= 0);
+
+        static void GoFullscreen()
+        {
+            var display = Display.main;
+            Screen.SetResolution(display.systemWidth, display.systemHeight, FullScreenMode.FullScreenWindow);
+        }
+
+        /// <summary>F11: fullscreen (monitor resolution) ↔ a resizable window at 3/4 of the monitor.</summary>
+        static void ToggleFullscreen()
+        {
+            if (Screen.fullScreenMode == FullScreenMode.Windowed)
+            {
+                GoFullscreen();
+                return;
+            }
+            var display = Display.main;
+            Screen.SetResolution(display.systemWidth * 3 / 4, display.systemHeight * 3 / 4, FullScreenMode.Windowed);
         }
 
         void Start()
@@ -91,9 +121,13 @@ namespace FinalProject.Spectator
 
         void Update()
         {
-            if (IsActive && !Application.isEditor && UnityEngine.InputSystem.Keyboard.current != null &&
-                UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame)
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (!IsActive || Application.isEditor || keyboard == null)
+                return;
+            if (keyboard.escapeKey.wasPressedThisFrame)
                 Application.Quit();
+            if (keyboard.f11Key.wasPressedThisFrame)
+                ToggleFullscreen();
         }
 
         void OnDestroy()

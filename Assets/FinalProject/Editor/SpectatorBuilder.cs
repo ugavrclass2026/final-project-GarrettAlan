@@ -85,7 +85,7 @@ namespace FinalProject.Editor
         /// Builds the enabled build-settings scenes for Windows 64-bit into <see cref="WindowsBuildPath"/>,
         /// then puts the Editor back on the build target it was on (Android for the headsets). Built with
         /// Mono: the project's Windows backend is IL2CPP, whose Windows module isn't installed, and the
-        /// spectator doesn't need it. The backend setting is put back afterwards.
+        /// spectator doesn't need it. Resizable window on for this build. Both settings are put back afterwards.
         /// </summary>
         [MenuItem("Final Project/Build Spectator (Windows)")]
         public static void BuildWindows()
@@ -94,12 +94,14 @@ namespace FinalProject.Editor
             var previousGroup = BuildPipeline.GetBuildTargetGroup(previousTarget);
             var standalone = UnityEditor.Build.NamedBuildTarget.Standalone;
             var previousBackend = PlayerSettings.GetScriptingBackend(standalone);
+            var previousResizable = PlayerSettings.resizableWindow;
             var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
             Directory.CreateDirectory(Path.GetDirectoryName(WindowsBuildPath));
             BuildReport report;
             try
             {
                 PlayerSettings.SetScriptingBackend(standalone, ScriptingImplementation.Mono2x);
+                PlayerSettings.resizableWindow = true; // after F11 the window can be dragged to any size
                 report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
                 {
                     scenes = scenes,
@@ -112,7 +114,8 @@ namespace FinalProject.Editor
             finally
             {
                 PlayerSettings.SetScriptingBackend(standalone, previousBackend);
-                AssetDatabase.SaveAssets(); // write it back to ProjectSettings.asset, or the file keeps Mono
+                PlayerSettings.resizableWindow = previousResizable;
+                AssetDatabase.SaveAssets(); // write them back to ProjectSettings.asset, or the file keeps the build's values
             }
             var summary = report.summary;
             if (summary.result == BuildResult.Succeeded)

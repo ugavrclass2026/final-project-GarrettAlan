@@ -59,6 +59,15 @@ namespace FinalProject.Tests
         }
 
         [Test]
+        public void WantsWindowed_OnlyWhenTheCommandLineAsks()
+        {
+            Assert.That(SpectatorMode.WantsWindowed(new[] { "x.exe" }), Is.False);
+            Assert.That(SpectatorMode.WantsWindowed(new[] { "x.exe", "-windowed" }), Is.True);
+            Assert.That(SpectatorMode.WantsWindowed(new[] { "x.exe", "-screen-fullscreen", "0" }), Is.True);
+            Assert.That(SpectatorMode.WantsWindowed(null), Is.False);
+        }
+
+        [Test]
         public void ShouldSpectate_InTheEditor_OnlyTheToggleCounts()
         {
             Assert.That(SpectatorMode.ShouldSpectate(RuntimePlatform.WindowsEditor, new string[0], true), Is.True);
