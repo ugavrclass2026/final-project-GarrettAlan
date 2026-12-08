@@ -14,6 +14,8 @@ namespace FinalProject.Players
     /// center gets its power for <see cref="TableTopSettings.PowerUpSeconds"/> (15 s): invisibility
     /// (giants don't see them, pings skip them) or immunity (giants' grabs can't catch them). The pad
     /// goes dark and a new power appears there <see cref="TableTopSettings.PowerUpRespawnSeconds"/> later.
+    /// Between games the next game's tokens are already dealt and shown on the pads, but can't be taken
+    /// until the game starts (demo day, 8 Dec).
     /// This script runs the game; the pads only show what it tells them.
     ///
     /// Shared state (a VelNet scene object, id <see cref="SceneNetworkId"/>): the game round the tokens
@@ -92,17 +94,22 @@ namespace FinalProject.Players
             if (!running)
                 m_InvisibleUntil = m_ImmuneUntil = -1f; // powers end with the game
 
-            // The owner deals a fresh set of tokens at the start of each game.
-            if (running && IsMine && m_Round != game.Round)
-                ResetForRound(game.Round);
+            // The owner deals each game's tokens before it starts (demo day, 8 Dec): between games they're
+            // dealt for the next round (Round + 1, which HideAndSeekGame.StartGame makes the current one),
+            // so the pads already show their powers while players wait. Only dealt forward ("<"), so a
+            // stale round on this headset never deals an older round that the others would ignore.
+            var dealRound = game == null ? -1 : running ? game.Round : game.Round + 1;
+            if (game != null && IsMine && m_Round < dealRound)
+                ResetForRound(dealRound);
 
-            var active = running && m_Round == game.Round;
+            var shown = game != null && m_Round == dealRound;
+            var active = running && shown; // powers can only be taken during a game
             if (active && IsMine)
                 RespawnTakenSpots();
             if (active)
                 TryPickUp();
 
-            UpdatePads(active);
+            UpdatePads(shown);
             EditorKeys();
         }
 
@@ -271,7 +278,7 @@ namespace FinalProject.Players
 
         bool m_WarnedTooMany;
 
-        /// <summary>Tells each pad what to show: nothing outside a game, else its power or that it's taken.</summary>
+        /// <summary>Tells each pad what to show: its power or that it's taken once tokens are dealt (also before a game), else nothing.</summary>
         void UpdatePads(bool active)
         {
             var pads = PowerUpPad.All;

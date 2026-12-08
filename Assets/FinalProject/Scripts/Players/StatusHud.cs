@@ -4,15 +4,18 @@ using FinalProject.Board;
 using FinalProject.Networking;
 using TMPro;
 using UnityEngine;
+using VelNet;
 
 namespace FinalProject.Players
 {
     /// <summary>
     /// Small status text for the player (Task 7, design §5.5).
     ///
-    /// Giants: a line floating above the board edge nearest them (above the shrink figure's label):
-    /// connection and player count from <see cref="NetworkBootstrap.StatusText"/>. Shown only once
-    /// aligned, since the board's position is unknown before (the alignment help covers that time).
+    /// Giants: text floating above the board's center, facing them: the game line (how to start or end
+    /// a game, countdown, result), the shrink hint from <see cref="ShrinkFigure.HintText"/> ("Pick up
+    /// your controllers to shrink" and so on) and the players (giants and tiny, or Connecting /
+    /// Disconnected). Shown only once aligned, since the board's position is unknown before (the
+    /// alignment help covers that time). Until demo day (8 Dec) it sat at the board edge nearest them.
     ///
     /// Tiny players: a label above the left controller, "Hold B to grow", with a bar that fills while B is
     /// held, so the way out is always in view (the design's rule: a tiny player can always get out).
@@ -26,11 +29,14 @@ namespace FinalProject.Players
         [Tooltip("The rig's LeftHandAnchor (the left controller while one is held). Found at runtime if empty.")]
         [SerializeField] Transform m_LeftHand;
 
+        [Tooltip("Gives the shrink hint line. Found at runtime if empty.")]
+        [SerializeField] ShrinkFigure m_ShrinkFigure;
+
         [Header("Layout")]
-        [Tooltip("How far outside the board's edge the giant status line sits (the board's size is BoardDimensions).")]
-        [SerializeField] float m_EdgeMargin = 0.04f;
-        [Tooltip("Height of the giant status line above the table (meters).")]
-        [SerializeField] float m_GiantHeight = 0.16f;
+        [Tooltip("Height of the giant status text above the board's center (meters; towers are up to 0.6 m).")]
+        [SerializeField] float m_CenterHeight = 0.75f;
+        [Tooltip("Font size of the giant status text (TextMeshPro world units).")]
+        [SerializeField] float m_GiantFontSize = 0.14f;
 
         TextMeshPro m_GiantLabel;
         TextMeshPro m_TinyLabel;
@@ -48,7 +54,9 @@ namespace FinalProject.Players
                 if (rig != null)
                     m_LeftHand = rig.leftHandAnchor;
             }
-            m_GiantLabel = CreateLabel("Giant Status", 0.1f);
+            if (m_ShrinkFigure == null)
+                m_ShrinkFigure = FindAnyObjectByType<ShrinkFigure>();
+            m_GiantLabel = CreateLabel("Giant Status", m_GiantFontSize);
             m_TinyLabel = CreateLabel("Tiny Status", 0.12f);
         }
 
@@ -90,15 +98,34 @@ namespace FinalProject.Players
 
         void UpdateGiant()
         {
-            m_GiantLabel.text = $"<color=#AAAAAA>{NetworkBootstrap.StatusText}</color>";
+            // Game (Press X to start...) first, then how to shrink, then who's playing.
+            m_Text.Clear();
             var game = HideAndSeekGame.Instance != null ? HideAndSeekGame.Instance.GiantStatusLine() : null;
             if (!string.IsNullOrEmpty(game))
-                m_GiantLabel.text = game + "\n" + m_GiantLabel.text; // game first, connection below it
+                m_Text.Append(game).Append('\n');
+            var hint = m_ShrinkFigure != null ? m_ShrinkFigure.HintText : null;
+            if (!string.IsNullOrEmpty(hint))
+                m_Text.Append(hint).Append('\n');
+            HideAndSeekGame.CountPlayers(out var tiny, out var giants, out var other);
+            m_Text.Append("<color=#AAAAAA>")
+                  .Append(PlayersLine(VelNetManager.InRoom, NetworkBootstrap.StatusText, giants, tiny, other))
+                  .Append("</color>");
+            m_GiantLabel.text = m_Text.ToString();
 
-            // Same nearest-edge rule as the shrink figure, so the two read as one sign.
-            var local = BoardDimensions.NearestEdgePoint(m_Anchor.WorldToAnchor(m_Head.position), m_EdgeMargin);
-            var position = m_Anchor.AnchorToWorld(local) + Vector3.up * m_GiantHeight;
-            Place(m_GiantLabel.transform, position);
+            // Floating over the board's center (demo day, 8 Dec; before that it sat at the nearest board edge).
+            Place(m_GiantLabel.transform, m_Anchor.AnchorToWorld(Vector3.zero) + Vector3.up * m_CenterHeight);
+        }
+
+        /// <summary>
+        /// The giant status text's player line: "2 giants, 1 tiny" in the room (players still aligning or
+        /// shrinking added as "1 joining"), else the connection state (Connecting / Disconnected).
+        /// </summary>
+        public static string PlayersLine(bool inRoom, string connection, int giants, int tiny, int other)
+        {
+            if (!inRoom)
+                return connection;
+            var line = $"{giants} giant{(giants == 1 ? "" : "s")}, {tiny} tiny";
+            return other > 0 ? $"{line}, {other} joining" : line;
         }
 
         void UpdateTiny()

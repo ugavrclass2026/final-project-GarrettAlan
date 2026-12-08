@@ -9,7 +9,8 @@ namespace FinalProject.Board
     /// launch and teleport pads, placed by hand in the Board Extras prefab. During a game it shows the
     /// power waiting there (Alan's invisibility or immunity picture over it, pink or blue particles
     /// rising, the center in the same color); while the spot is taken the icon and particles go and the
-    /// center turns gray. Outside a game only the disk shows, with a gray center.
+    /// center turns gray. Before a game the next game's powers already show (they can't be taken yet);
+    /// only the disk with a gray center shows until the tokens are dealt.
     ///
     /// Visual only: <see cref="PowerUps"/> runs the game (shared state, pickup, powers) and calls
     /// <see cref="Show"/> every frame. A spot's number in that shared state is its place in
