@@ -1,4 +1,3 @@
-using System.Collections;
 using FinalProject.Anchoring;
 using FinalProject.Board;
 using TMPro;
@@ -16,12 +15,15 @@ namespace FinalProject.Players
     /// <see cref="LocalModeController.TryShrink"/>. Anywhere else (a roof, off the board, nothing hit) the
     /// figure glides back to its dock and says why for a couple of seconds.
     ///
-    /// When not aiming, the figure waits just outside the board edge nearest the player with a hint, so
-    /// players can find out how to shrink. Local only (not networked). Hidden until the board is aligned
-    /// and while tiny. Built at runtime under the shared anchor, so it moves with the board.
+    /// The figure shows only while aiming at something. How to shrink, why a shrink failed and the game
+    /// lock are in <see cref="HintText"/>, which <see cref="StatusHud"/> shows in the giant status text
+    /// above the board's center. Local only (not networked). Hidden until the board is aligned and while
+    /// tiny. Built at runtime under the shared anchor, so it moves with the board.
     ///
     /// History: the first version (2 Dec) had players grab the 4.5 cm figure with the grip and drop it;
-    /// on the headset that was too hard to grab, so it was replaced by pointing (2 Dec).
+    /// on the headset that was too hard to grab, so it was replaced by pointing (2 Dec). Until demo day
+    /// (8 Dec) the figure also waited with its hint just outside the board edge nearest the player; that
+    /// dock was removed and the hint moved to the status text.
     /// </summary>
     public sealed class ShrinkFigure : MonoBehaviour
     {
@@ -43,8 +45,6 @@ namespace FinalProject.Players
         [SerializeField] float m_LineWidth = 0.003f;
 
         [Header("Layout (anchor space, meters on the table)")]
-        [Tooltip("How far outside the board's edge the figure docks (the board's size is BoardDimensions).")]
-        [SerializeField] float m_DockMargin = 0.04f;
         [SerializeField] float m_FigureHeight = 0.045f;
 
         [Header("Feedback")]
@@ -64,7 +64,6 @@ namespace FinalProject.Players
         int m_ColorIndex = -1;
         string m_Message;
         float m_MessageUntil;
-        bool m_Returning;
         bool m_Aiming;
 
         // The current aim, valid while m_Aiming.
@@ -126,7 +125,8 @@ namespace FinalProject.Players
             m_Label.rectTransform.sizeDelta = new Vector2(0.4f, 0.1f);
             m_Label.color = Color.white;
 
-            SnapToDock();
+            root.SetActive(false);
+            labelObject.SetActive(false);
         }
 
         void BuildLine()
@@ -163,11 +163,11 @@ namespace FinalProject.Players
             var aligned = m_Anchor != null && m_Anchor.IsAligned;
             var giant = m_ModeController == null || m_ModeController.Mode == PlayerMode.Giant;
             var visible = aligned && giant;
-            SetVisible(visible);
             if (!visible)
             {
                 m_Aiming = false;
                 m_Line.enabled = false;
+                SetVisible(false);
                 return;
             }
 
@@ -176,8 +176,6 @@ namespace FinalProject.Players
             if (aHeld)
             {
                 m_Aiming = true;
-                m_Returning = false;
-                StopAllCoroutines();
                 UpdateAim();
             }
             else if (m_Aiming)
@@ -187,11 +185,29 @@ namespace FinalProject.Players
                 OnReleased();
             }
 
-            if (!m_Aiming && !m_Returning)
-                SnapToDock(); // follow the nearest edge as the player walks around the table
-
+            SetVisible(m_Aiming && m_AimHit); // the figure only stands where the laser hits
             UpdateColor();
             UpdateLabel();
+        }
+
+        /// <summary>
+        /// The giant's shrink line for the status text above the board (StatusHud): why the last shrink
+        /// failed (for a couple of seconds), the game lock, or how to shrink. Null while tiny, unaligned
+        /// or aiming (the label over the figure says it then).
+        /// </summary>
+        public string HintText
+        {
+            get
+            {
+                var giant = m_ModeController == null || m_ModeController.Mode == PlayerMode.Giant;
+                if (!giant || m_Anchor == null || !m_Anchor.IsAligned || m_Aiming)
+                    return null;
+                if (m_Message != null && Time.unscaledTime < m_MessageUntil)
+                    return $"<color=#FFB000>{m_Message}</color>";
+                if (HideAndSeekGame.Instance != null && HideAndSeekGame.Instance.IsRunning)
+                    return "<color=#AAAAAA>A game is on: no shrinking until it ends</color>"; // Task 25 lock
+                return LocalModeController.HoldingControllers() ? k_Hint : k_HandsHint;
+            }
         }
 
         /// <summary>Casts the laser, moves the figure to where it hits and colors the laser by whether that's a street.</summary>
@@ -209,10 +225,6 @@ namespace FinalProject.Players
             {
                 m_Figure.position = m_AimPoint;
                 m_Figure.localRotation = Quaternion.identity;
-            }
-            else
-            {
-                SnapToDock();
             }
 
             var color = m_AimOnStreet ? k_GoodColor : m_AimHit ? k_BadColor : k_MissColor;
@@ -249,18 +261,12 @@ namespace FinalProject.Players
             if (!m_AimHit)
             {
                 ShowMessage("Point at a street");
-                StartCoroutine(ReturnToDock());
                 return;
             }
 
             // TryShrink checks the street again from just above the point, so a roof never counts.
-            if (m_ModeController.TryShrink(m_Anchor.WorldToAnchor(m_AimPoint), out var reason))
-            {
-                SnapToDock(); // back in the dock for when the player grows out
-                return;
-            }
-            ShowMessage(ShrinkGate.Message(reason));
-            StartCoroutine(ReturnToDock());
+            if (!m_ModeController.TryShrink(m_Anchor.WorldToAnchor(m_AimPoint), out var reason))
+                ShowMessage(ShrinkGate.Message(reason));
         }
 
         void ShowMessage(string message)
@@ -269,45 +275,10 @@ namespace FinalProject.Players
             m_MessageUntil = Time.unscaledTime + m_MessageSeconds;
         }
 
-        /// <summary>Anchor-space dock: just outside the board edge nearest the player's head, on the table.</summary>
-        Vector3 DockPoint()
-        {
-            if (m_Head == null || m_Anchor == null)
-                return new Vector3(0f, 0f, -(BoardDimensions.HalfExtents.y + m_DockMargin));
-            return BoardDimensions.NearestEdgePoint(m_Anchor.WorldToAnchor(m_Head.position), m_DockMargin);
-        }
-
-        void SnapToDock()
-        {
-            m_Figure.localPosition = DockPoint();
-            m_Figure.localRotation = Quaternion.identity;
-        }
-
-        IEnumerator ReturnToDock()
-        {
-            m_Returning = true;
-            var from = m_Figure.localPosition;
-            for (var t = 0f; t < 1f; t += Time.deltaTime / 0.4f)
-            {
-                m_Figure.localPosition = Vector3.Lerp(from, DockPoint(), Mathf.SmoothStep(0f, 1f, t));
-                yield return null;
-            }
-            SnapToDock();
-            m_Returning = false;
-        }
-
         void SetVisible(bool visible)
         {
             if (m_Figure.gameObject.activeSelf != visible)
-            {
-                if (!visible)
-                {
-                    StopAllCoroutines();
-                    m_Returning = false;
-                    SnapToDock();
-                }
                 m_Figure.gameObject.SetActive(visible);
-            }
             if (m_Label.gameObject.activeSelf != visible)
                 m_Label.gameObject.SetActive(visible);
         }
@@ -329,18 +300,10 @@ namespace FinalProject.Players
 
         void UpdateLabel()
         {
-            string text;
-            if (m_Aiming)
-                text = m_AimOnStreet ? "<color=#8CFF99>Let go of <b>A</b> to shrink here</color>"
-                    : m_AimHit ? "<color=#FFB000>Not a street</color>"
-                    : "Point at a street";
-            else if (m_Message != null && Time.unscaledTime < m_MessageUntil)
-                text = $"<color=#FFB000>{m_Message}</color>";
-            else if (HideAndSeekGame.Instance != null && HideAndSeekGame.Instance.IsRunning)
-                text = "<color=#AAAAAA>A game is on: no shrinking until it ends</color>"; // Task 25 lock
-            else
-                text = LocalModeController.HoldingControllers() ? k_Hint : k_HandsHint;
-            m_Label.text = text;
+            if (!m_Figure.gameObject.activeSelf)
+                return;
+            m_Label.text = m_AimOnStreet ? "<color=#8CFF99>Let go of <b>A</b> to shrink here</color>"
+                : "<color=#FFB000>Not a street</color>";
 
             m_Label.transform.position = m_Figure.position + Vector3.up * (m_FigureHeight + 0.03f);
             if (m_Head != null)

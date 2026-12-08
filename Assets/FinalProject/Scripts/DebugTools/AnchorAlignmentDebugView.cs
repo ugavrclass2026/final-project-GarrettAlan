@@ -13,8 +13,8 @@ namespace FinalProject.DebugTools
     ///     (so it shows exactly what the anchor believes, including spatial-anchor corrections),
     ///   - the anchor's X/Y/Z axes at its origin (red/green/blue),
     ///   - a small status text.
-    /// If the green cubes sit exactly on the printed tags, the anchor is right. Remove this component
-    /// (or untick it) for release builds.
+    /// If the green cubes sit exactly on the printed tags, the anchor is right. Since demo day (8 Dec)
+    /// everything here hides once the board is aligned and shows only while (re-)aligning.
     /// </summary>
     [DefaultExecutionOrder(100)] // After SharedWorldAnchor.LateUpdate has applied tracking corrections.
     public sealed class AnchorAlignmentDebugView : MonoBehaviour
@@ -102,6 +102,19 @@ namespace FinalProject.DebugTools
             // Geometry is built directly in world space.
             m_GeometryObject.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             m_GeometryObject.transform.localScale = Vector3.one;
+
+            // Demo day (8 Dec): once aligned, the cubes, ray, axes and "Anchor aligned" text all go;
+            // they come back only while (re-)aligning, where the label is the "look at the tags" prompt.
+            // (Also after a manual alignment, which leaves the tag aligner Idle.)
+            var anchorAligned = m_Anchor != null && m_Anchor.IsAligned;
+            var showDebug = m_Aligner.State == AprilTagAnchorAligner.AlignmentState.Collecting ||
+                            (m_Aligner.State == AprilTagAnchorAligner.AlignmentState.Idle && !anchorAligned);
+            if (m_GeometryObject.activeSelf != showDebug)
+                m_GeometryObject.SetActive(showDebug);
+            if (m_StatusLabel != null && m_StatusLabel.gameObject.activeSelf != showDebug)
+                m_StatusLabel.gameObject.SetActive(showDebug);
+            if (!showDebug)
+                return;
 
             m_Builder.Clear();
             DrawLiveDetections();
