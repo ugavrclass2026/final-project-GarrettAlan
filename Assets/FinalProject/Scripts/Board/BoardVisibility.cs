@@ -24,7 +24,9 @@ namespace FinalProject.Board
 
         void Awake()
         {
-            m_Renderers = GetComponentsInChildren<Renderer>(true);
+            // Renderers under a TinyModeOnly (the table, Task 34) show and hide themselves.
+            m_Renderers = System.Array.FindAll(GetComponentsInChildren<Renderer>(true),
+                r => r.GetComponentInParent<TinyModeOnly>(true) == null);
             m_Colliders = GetComponentsInChildren<Collider>(true);
         }
 

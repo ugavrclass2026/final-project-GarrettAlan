@@ -725,6 +725,20 @@ Both team members, 4 headsets. Fix what fails in the task that owns the code, th
 - [ ] **Step 3: Compile, rebuild the scene** (log: "13 of 15 sounds found"... Music missing until a file is added), **add a music file** `Audio/Music.<ext>` (light, fast, loops) and rebuild again.
 - [ ] **Step 4: Headset check** (two clients): countdown ticks and gong on both; music on both, quieter for the giant; hider hears wind; pings (blip then sonar); grab near a hider: whoosh from the hand's direction; catch sound for both; immune clang for the giant; token chime and loop fading out; pads boing / whoosh-pop; last 10 s ticking. Balance volumes on the headset (Quest speakers) and record the values here. Replace placeholders the team doesn't like.
 
+### Task 34: Table under the city, shown only in tiny mode (design §5.5, §5.8)
+
+**Status:** in progress — Garrett, 2026-12-07 (built and Editor-checked; headset check left)
+
+**Why (Garrett, 2026-12-07):** tiny players have passthrough off, so the city floated in the dark. A simple wooden table under it, reaching 6 cm (table size) past the city's base on every side, gives the city something to stand on. Giants never see it: they see the real table through passthrough, and a virtual one would sit on top of it.
+
+**Files:** Create `ArtSource/Table/build_table.py` (headless Blender) → `Models/Table/Table.fbx` + `Models/Table/Textures/TableWood.png`, `ArtSource/Table/Table.blend`; `Scripts/Board/TinyModeOnly.cs`. Modify `Scripts/Board/BoardVisibility.cs`, `Editor/BoardBuilder.cs`.
+
+- [x] **Step 1: Model.** `blender -b --python ArtSource/Table/build_table.py` (Blender 5.3, `D:/SteamLibrary/steamapps/common/Blender/blender.exe`; `TABLE_PREVIEW_DIR=<folder>` also renders a preview). Modeled in table meters (no city-meter scaling): top 1.37 × 0.97 × 0.03 m (city 1.25 × 0.85 + `OVERHANG` 0.06 each side), 0.75 m from floor to top, four 5 cm square legs inset 5 cm, 8 × 2 cm apron between them; origin = center of the top surface; long side along X like the city; one material `TableWood` (generated oak boards, 1024 px, repeats every 0.5 table m); 108 triangles. Same FBX export settings as the city. Imports as URP Lit with its texture, root −90° X like City.fbx.
+- [x] **Step 2: `TinyModeOnly`** (`Scripts/Board/`): renderers under it on only while `SharedWorldAnchor.Instance.IsAligned` and `LocalModeController.Instance.Mode == Tiny`; colliders untouched; local only, nothing networked. `BoardVisibility` now skips renderers under a `TinyModeOnly`, so the two never fight.
+- [x] **Step 3: `BoardBuilder.AddTable`:** a plain copy of `Table.fbx` under the board root named `Table`, top `k_TableDrop` (0.002 m) below street level so it never z-fights with the city's ground, `TinyModeOnly`, shadow casting off (receives the city's shadows), **no collider** (tiny players can't get past the border colliders to reach it, and the shrink laser must never land on it). Board prefab rebuilt (no scene rebuild needed).
+- [x] **Step 4: Editor checks** (2026-12-07): Play, giant and aligned: city drawn, table hidden; debug shrink: table drawn, 61.7 × 43.7 m at S = 45 (board scale 45); grow: hidden again. Renders from a tiny eye above a tower near the edge and from outside the board show the wooden rim past the border wall and the legs below. EditMode 89/89.
+- [ ] **Step 5: Headset check:** looks right from the streets and roofs in tiny mode; never shows in giant mode; no frame-rate cost.
+
 ## Secondary goals
 
 ### Task 9: Late-joiner snapshot verification (`IPackState`)
@@ -883,3 +897,4 @@ Newest last. One line per finished step or session: `- YYYY-MM-DD, <person>: <wh
 - 2026-12-07, Garrett: restored `BoardExtras.prefab` and `Pads/LaunchPad.prefab` from be2696a: commit dde5659 had swept in a stale Board Extras (24 objects, the 8 center pads gone, launch pad Target overrides lost, power-up pads reordered) and a LaunchPad base Target of (0.47, 0.1011, 0.1899) instead of (0, 0, 0.1); board rebuilt, 32 extras and all 8 launch pad targets checked (Task 31).
 - 2026-12-07, Garrett: Board Extras edits made in the scene now survive board and scene rebuilds: new `BoardExtrasKeeper` applies them to `BoardExtras.prefab` on every scene save and before every board rebuild; the 8 center pads are removed (6 launch, 6 teleport, 12 power-up pads left; power-up numbering changed, rebuild every headset); two launch targets moved; 89/89 (Task 31 Step 11).
 - 2026-12-07, Garrett: border colliders raised to 40 city m (0.889 m, above the tallest roof) and moved to Ignore Raycast so the shrink laser and the giant's reach check look past them; board rebuilt (Task 23 Step 6).
+- 2026-12-07, Garrett: added and claimed Task 34: a wooden table under the city, 6 cm wider than the city on every side, drawn only for tiny players (`ArtSource/Table/build_table.py` → `Models/Table/Table.fbx`, new `TinyModeOnly`, `BoardBuilder.AddTable`, `BoardVisibility` skips it); board rebuilt, Editor Play-checked, EditMode 89/89; headset check left (Task 34).
