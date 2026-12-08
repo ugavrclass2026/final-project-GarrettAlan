@@ -18,8 +18,7 @@ namespace FinalProject.Players
         ImmuneClang,    // the giant: a grab fails on an immune hider
         GrabMiss,       // hiders: a giant's hand closed near them and missed (3D, from the hand)
         PowerUpPickup,  // the hider who takes a token
-        InvisibleLoop,  // loop while invisible, fading out at the end
-        ImmuneLoop,     // loop while immune, fading out at the end
+        PowerUpEnd,     // the hider's power runs out ("power down")
         LaunchPad,      // taking off from a launch pad
         TeleportPad,    // arriving through a teleport pad
     }
@@ -46,7 +45,6 @@ namespace FinalProject.Players
         [Tooltip("Giants hear the music this much quieter: they're in the real room with people talking.")]
         [SerializeField, Range(0f, 1f)] float m_GiantMusicFactor = 0.3f;
         [SerializeField, Range(0f, 1f)] float m_Ambience = 0.4f;
-        [SerializeField, Range(0f, 1f)] float m_PowerLoops = 0.5f;
 
         [Header("Timing")]
         [Tooltip("Hiders hear the ping warning this many seconds before each ping.")]
@@ -56,7 +54,8 @@ namespace FinalProject.Players
 
         public static GameSounds Instance { get; private set; }
 
-        AudioSource m_OneShots, m_MusicSource, m_AmbienceSource, m_InvisibleSource, m_ImmuneSource;
+        AudioSource m_OneShots, m_MusicSource, m_AmbienceSource;
+        bool m_HadInvisible, m_HadImmune;
 
         int m_Round = -1;
         int m_LastCountdownSecond = -1;
@@ -91,8 +90,6 @@ namespace FinalProject.Players
             m_OneShots = MakeSource(null, false);
             m_MusicSource = MakeSource(Clip(GameSound.Music), true);
             m_AmbienceSource = MakeSource(Clip(GameSound.Ambience), true);
-            m_InvisibleSource = MakeSource(Clip(GameSound.InvisibleLoop), true);
-            m_ImmuneSource = MakeSource(Clip(GameSound.ImmuneLoop), true);
         }
 
         void OnDestroy()
@@ -154,9 +151,7 @@ namespace FinalProject.Players
 
             Fade(m_MusicSource, running ? m_Music * (tiny ? 1f : m_GiantMusicFactor) : 0f, running ? 0.8f : 0.4f);
             Fade(m_AmbienceSource, tiny ? m_Ambience : 0f, 0.5f);
-            var powers = PowerUps.Instance;
-            Fade(m_InvisibleSource, powers != null ? m_PowerLoops * Mathf.Clamp01(powers.InvisibleSecondsLeft / 3f) : 0f, 2f);
-            Fade(m_ImmuneSource, powers != null ? m_PowerLoops * Mathf.Clamp01(powers.ImmuneSecondsLeft / 3f) : 0f, 2f);
+            PowerUpEnds(tiny, running);
 
             if (game != null)
                 GameMoments(game);
@@ -174,6 +169,23 @@ namespace FinalProject.Players
                 source.Play();
             else if (source.volume <= 0.001f && source.isPlaying)
                 source.Stop();
+        }
+
+        /// <summary>
+        /// The "power down" sound when this hider's power runs out (Alan, 8 Dec: one sound on pickup, one at
+        /// the end, nothing during the 15 s). Not when it ended because the game ended or the hider was
+        /// caught or grew out: those moments have their own sounds.
+        /// </summary>
+        void PowerUpEnds(bool tiny, bool running)
+        {
+            var powers = PowerUps.Instance;
+            var invisible = powers != null && powers.InvisibleSecondsLeft > 0f;
+            var immune = powers != null && powers.ImmuneSecondsLeft > 0f;
+            var ended = (m_HadInvisible && !invisible) || (m_HadImmune && !immune);
+            if (ended && tiny && running && Time.unscaledTime - m_CaughtAt > 2f)
+                Play(GameSound.PowerUpEnd);
+            m_HadInvisible = invisible;
+            m_HadImmune = immune;
         }
 
         void GameMoments(HideAndSeekGame game)

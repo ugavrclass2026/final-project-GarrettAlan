@@ -207,7 +207,7 @@ namespace FinalProject.Players
             return flags;
         }
 
-        /// <summary>Seconds of invisibility left on this headset, 0 if none (GameSounds fades its loop out with it).</summary>
+        /// <summary>Seconds of invisibility left on this headset, 0 if none (GameSounds plays the power-down sound when it hits 0).</summary>
         public float InvisibleSecondsLeft => (CurrentFlags() & PowerUpMath.InvisibleFlag) != 0 ? m_InvisibleUntil - Time.unscaledTime : 0f;
 
         /// <summary>Seconds of immunity left on this headset, 0 if none.</summary>
