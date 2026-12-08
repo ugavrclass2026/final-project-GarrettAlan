@@ -26,7 +26,9 @@ namespace FinalProject.Board
         {
             var anchor = SharedWorldAnchor.Instance;
             var player = LocalModeController.Instance;
-            var show = anchor != null && anchor.IsAligned && player != null && player.Mode == PlayerMode.Tiny;
+            // The spectator screen (Task 35) shows it too, so the city doesn't float in the dark.
+            var show = anchor != null && anchor.IsAligned &&
+                       (Spectator.SpectatorMode.IsActive || (player != null && player.Mode == PlayerMode.Tiny));
             if (m_HasState && show == m_Shown)
                 return;
             m_HasState = true;

@@ -40,8 +40,8 @@ namespace FinalProject.Players
         static readonly int k_BaseColorId = Shader.PropertyToID("_BaseColor");
         static readonly int k_ColorId = Shader.PropertyToID("_Color");
 
-        // How a tiny player's body hangs below their head, in human-scale meters.
-        const float k_BodyCenterBelowHead = 0.875f;
+        /// <summary>How a tiny player's body center hangs below their head, in human-scale meters (SpectatorHiderMarkers uses it too).</summary>
+        public const float BodyCenterBelowHead = 0.875f;
 
         // Exponential smoothing rate for received poses (1/s); ~50 ms to close most of a gap.
         const float k_SmoothingRate = 20f;
@@ -102,7 +102,8 @@ namespace FinalProject.Players
             // them only through the pings (Task 26).
             var game = HideAndSeekGame.Instance;
             // Invisibility power-up (Task 30): hidden from giants while it lasts.
-            if (visible && state.Mode == PlayerMode.Tiny && game != null &&
+            // The spectator screen (Task 35) always sees every hider.
+            if (visible && !Spectator.SpectatorMode.IsActive && state.Mode == PlayerMode.Tiny && game != null &&
                 (game.IsCountdown || (game.IsRunning && TableTopSettings.Instance.HideHidersFromGiants) ||
                  (state.Powers & PowerUpMath.InvisibleFlag) != 0) &&
                 (LocalModeController.Instance == null || LocalModeController.Instance.Mode == PlayerMode.Giant))
@@ -140,8 +141,10 @@ namespace FinalProject.Players
             var size = AvatarState.AvatarScale(state.Mode, TableTopSettings.Instance.Scale);
 
             // A giant seen from inside the board is a whole faceless mannequin (design §5.4, Task 21).
-            // Giants see each other's real bodies in passthrough, so giants never see it.
-            var viewerTiny = LocalModeController.Instance != null && LocalModeController.Instance.Mode == PlayerMode.Tiny;
+            // Giants see each other's real bodies in passthrough, so giants never see it. The spectator
+            // screen (Task 35) does: floating heads and hands would look strange to the crowd.
+            var viewerTiny = Spectator.SpectatorMode.IsActive ||
+                             (LocalModeController.Instance != null && LocalModeController.Instance.Mode == PlayerMode.Tiny);
             var showMannequin = m_Mannequin != null && viewerTiny && state.Mode == PlayerMode.Giant;
             if (m_Mannequin != null && m_Mannequin.gameObject.activeSelf != showMannequin)
             {
@@ -175,7 +178,7 @@ namespace FinalProject.Players
             {
                 var forward = Vector3.ProjectOnPlane(m_ShownHead.rotation * Vector3.forward, Vector3.up);
                 var yaw = forward.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(forward, Vector3.up) : Quaternion.identity;
-                m_Body.SetLocalPositionAndRotation(m_ShownHead.position + Vector3.down * (k_BodyCenterBelowHead * size), yaw);
+                m_Body.SetLocalPositionAndRotation(m_ShownHead.position + Vector3.down * (BodyCenterBelowHead * size), yaw);
                 m_Body.localScale = m_BodyBaseScale * size;
             }
 

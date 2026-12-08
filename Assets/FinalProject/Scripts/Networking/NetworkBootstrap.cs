@@ -74,6 +74,11 @@ namespace FinalProject.Networking
         void HandleJoinedRoom(string room)
         {
             Debug.Log($"[NetworkBootstrap] Joined room '{room}' ({VelNetManager.PlayerCount} player(s)).", this);
+            if (FinalProject.Spectator.SpectatorMode.IsActive)
+            {
+                Debug.Log("[NetworkBootstrap] Spectator screen: watching, so no avatar is spawned.", this);
+                return;
+            }
             if (m_PlayerPrefab == null)
             {
                 Debug.Log("[NetworkBootstrap] No player prefab set yet (Task 4), so no avatar is spawned.", this);

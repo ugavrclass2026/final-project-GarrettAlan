@@ -90,7 +90,7 @@ namespace FinalProject.Editor
             light.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
 
             // AR Session: drives the AR Foundation subsystems (camera/passthrough, anchors).
-            new GameObject("AR Session").AddComponent<ARSession>();
+            var arSession = new GameObject("AR Session").AddComponent<ARSession>().gameObject;
 
             // XR rig: the hand-configured rig prefab (see RigPrefabPath). The builder doesn't change it;
             // it checks the pieces the rest of the scene depends on and wires them below.
@@ -297,6 +297,10 @@ namespace FinalProject.Editor
             debugSO.FindProperty("m_Material").objectReferenceValue = debugMaterial;
             debugSO.FindProperty("m_Head").objectReferenceValue = camera.transform;
             debugSO.ApplyModifiedPropertiesWithoutUndo();
+
+            // Spectator screen (Task 35): a Windows build of this scene watches the room from a fixed camera.
+            // Everything the headsets need for themselves is switched off there before it wakes up.
+            SpectatorBuilder.AddToScene(anchor, rig, alignmentObject, tinyModeObject, arSession, debugObject);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             AddSceneToBuildSettingsFirst(ScenePath);

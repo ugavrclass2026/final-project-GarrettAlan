@@ -99,6 +99,13 @@ namespace FinalProject.Players
         /// <summary>This player's result in the last game that ended (end screen), None if none.</summary>
         public PlayerOutcome LocalOutcome { get; private set; }
 
+        /// <summary>
+        /// The end screen's text (result and stats) while it's shown on this machine, else null. On the
+        /// spectator screen (Task 35) there's no local player, so it reads "GAME OVER" with the stats.
+        /// </summary>
+        public string ResultText => !IsRunning && m_ResultText != null && Time.unscaledTime - m_EndedAt < m_ResultSeconds
+            ? m_ResultText : null;
+
         /// <summary>m:ss</summary>
         public static string Clock(float seconds)
         {
@@ -166,14 +173,20 @@ namespace FinalProject.Players
         void Update()
         {
             HookModeController();
-            HandleHold();
+            if (!Spectator.SpectatorMode.IsActive) // the spectator screen watches, it never starts or ends a game
+                HandleHold();
             if (IsSeeking && m_RecordRound != Round)
                 StartRecord();
             if (IsRunning && IsMine)
                 CheckForEnd();
         }
 
-        void LateUpdate() => UpdateBanner();
+        // The spectator screen (Task 35) has no face to put a banner in front of; SpectatorOverlay shows the result.
+        void LateUpdate()
+        {
+            if (!Spectator.SpectatorMode.IsActive)
+                UpdateBanner();
+        }
 
         // ---------------------------------------------------------------- countdown banner (Task 27)
 
