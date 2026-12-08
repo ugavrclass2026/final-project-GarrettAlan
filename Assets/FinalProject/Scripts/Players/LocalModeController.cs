@@ -36,6 +36,7 @@ namespace FinalProject.Players
     public sealed class LocalModeController : MonoBehaviour
     {
         const string k_WalkableLayerName = "BoardWalkable"; // BoardBuilder.WalkableLayerName (editor assembly)
+        const float k_UntrackedEyeHeight = 1.6f; // Editor without a headset; same as GiantCatcher / HiderPings
 
         [Header("References (set by the scene builder)")]
         [SerializeField] SharedWorldAnchor m_Anchor;
@@ -154,7 +155,26 @@ namespace FinalProject.Players
             }
         }
 
-        void LateUpdate() => SnapToGround();
+        void LateUpdate()
+        {
+            if (Mode == PlayerMode.Tiny)
+                KeepUntrackedHeight();
+            SnapToGround();
+        }
+
+        /// <summary>
+        /// Editor without a headset: Meta's locomotor makes the capsule as tall as the head is above the
+        /// rig, and with no tracking the head sits on the rig origin, so the capsule fell to its 0.5 m
+        /// minimum and the view was at the feet. Stands the player at eye height instead. Set every
+        /// frame because Meta's StandingSetting (under the locomotion objects) puts HeightOffset back
+        /// to 0 the frame after they are switched on. Headsets, Quest Link included, are left alone:
+        /// their real head height is used.
+        /// </summary>
+        void KeepUntrackedHeight()
+        {
+            if (m_Locomotor != null && Application.isEditor && !UnityEngine.XR.XRSettings.isDeviceActive)
+                m_Locomotor.HeightOffset = k_UntrackedEyeHeight;
+        }
 
         /// <summary>
         /// Keeps a walking tiny player on the ground (demo day, 8 Dec). Meta's locomotor snaps the capsule
@@ -464,6 +484,7 @@ namespace FinalProject.Players
             // step, the step climb "succeeds" with no movement and the slide along the wall is lost, so
             // players stuck to walls (demo day, 8 Dec). See TableTopSettings.TinyMaxStep.
             character.MaxStep = settings.TinyMaxStep;
+            KeepUntrackedHeight();
 
             // Put the capsule under the player's head now; otherwise it would "walk" there from wherever
             // it was left, through the scaled-up city, and could get stuck behind a wall.
