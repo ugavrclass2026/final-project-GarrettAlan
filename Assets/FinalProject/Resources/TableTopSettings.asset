@@ -23,7 +23,8 @@ MonoBehaviour:
   FadeSeconds: 0.25
   GameCountdownSeconds: 10
   GameDurationSeconds: 120
-  HiderPingSeconds: 15
+  HiderPingSeconds: 10
+  HiderPingWindowSeconds: 30
   HideHidersFromGiants: 0
   HandCutawayRadius: 0.1
   HandCutawayForward: 0.08

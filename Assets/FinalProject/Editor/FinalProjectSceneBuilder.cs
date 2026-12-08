@@ -249,6 +249,19 @@ namespace FinalProject.Editor
                 AssetDatabase.LoadAssetAtPath<Material>("Assets/FinalProject/Materials/Avatar/AvatarTinted.mat");
             pingsSO.ApplyModifiedPropertiesWithoutUndo();
 
+            // Hider briefing (Task 38): the rules panel tiny players see while they wait for a game.
+            var briefing = tinyModeObject.AddComponent<FinalProject.Players.HiderBriefing>();
+            var briefingSO = new SerializedObject(briefing);
+            briefingSO.FindProperty("m_InvisibilityIcon").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/FinalProject/Textures/PowerUps/PowerUpInvisibility.png");
+            briefingSO.FindProperty("m_ImmunityIcon").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/FinalProject/Textures/PowerUps/PowerUpImmunity.png");
+            briefingSO.FindProperty("m_LaunchIcon").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/FinalProject/Textures/Pads/PadIconLaunch.png");
+            briefingSO.FindProperty("m_TeleportIcon").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/FinalProject/Textures/Pads/PadIconTeleport.png");
+            briefingSO.ApplyModifiedPropertiesWithoutUndo();
+
             // Networking: VelNetManager connects and logs in by itself; NetworkBootstrap joins the room
             // and spawns this player's avatar. A root object, since VelNet network objects can't nest.
             var velNetObject = new GameObject("VelNet");

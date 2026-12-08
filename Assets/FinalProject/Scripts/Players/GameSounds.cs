@@ -61,7 +61,7 @@ namespace FinalProject.Players
         int m_LastCountdownSecond = -1;
         bool m_StartPlayed;
         float m_NextClockTick;
-        float m_LastPingLeft = -1f;
+        int m_LastPingCount;
         bool m_WarningPlayed;
         float m_CaughtAt = -10f;
         readonly Dictionary<int, Vector2> m_LastGrips = new Dictionary<int, Vector2>();
@@ -232,23 +232,21 @@ namespace FinalProject.Players
         void Pings(bool tiny)
         {
             var pings = HiderPings.Instance;
+            // Sonar when a ping goes out (counted, not read off the countdown: after the last ping of a
+            // game there's no next one to count down to, Task 38).
+            var count = pings != null ? pings.PingCount : 0;
+            if (count > m_LastPingCount)
+                Play(GameSound.PingSonar);
+            m_LastPingCount = count;
+
             var left = pings != null ? pings.SecondsToNextPing : -1f;
-            if (left < 0f)
-            {
-                m_LastPingLeft = -1f;
-                m_WarningPlayed = false;
-                return;
-            }
-            if (m_LastPingLeft >= 0f && left > m_LastPingLeft + 1f)
-                Play(GameSound.PingSonar); // the countdown wrapped: a ping just went out
-            if (left > m_PingWarningSeconds)
+            if (left < 0f || left > m_PingWarningSeconds)
                 m_WarningPlayed = false;
             else if (tiny && !m_WarningPlayed)
             {
                 m_WarningPlayed = true;
                 Play(GameSound.PingWarning);
             }
-            m_LastPingLeft = left;
         }
 
         void OnCaught(TableTopAvatarSync tiny, int giantUserId)

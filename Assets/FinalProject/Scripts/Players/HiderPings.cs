@@ -6,10 +6,11 @@ using UnityEngine;
 namespace FinalProject.Players
 {
     /// <summary>
-    /// "Last seen" pings during a hide-and-seek game (Task 26, design §5.7). Every
-    /// <see cref="TableTopSettings.HiderPingSeconds"/> after a game starts, giants see a marker (a tall
-    /// thin beam over a ring, in the hider's color) where each hider was at that moment; it stays until
-    /// the next ping. Hiders see a countdown to the next ping on their wrist and feel a light buzz when
+    /// "Last seen" pings during a hide-and-seek game (Task 26, design §5.7). When a ping goes out, giants
+    /// see a marker (a tall thin beam over a ring, in the hider's color) where each hider was at that
+    /// moment; it stays until the next ping. When pings go out is <see cref="PingSchedule"/>'s job (Task 38):
+    /// none until the last <see cref="TableTopSettings.HiderPingWindowSeconds"/> of the game, then every
+    /// <see cref="TableTopSettings.HiderPingSeconds"/> (0:30, 0:20 and 0:10 left with the demo settings). Hiders see a countdown to the next ping on their wrist and feel a light buzz when
     /// a ping goes out, so they know when moving is safe.
     ///
     /// No network traffic of its own: every headset counts pings from the moment it learned the game
@@ -40,8 +41,11 @@ namespace FinalProject.Players
 
         public static HiderPings Instance { get; private set; }
 
-        /// <summary>Seconds until the next ping, or -1 when no game is on or pings are off.</summary>
+        /// <summary>Seconds until the next ping, or -1 when no game is on, pings are off or no more pings will come this game.</summary>
         public float SecondsToNextPing { get; private set; } = -1f;
+
+        /// <summary>Pings gone out so far this game (0 outside a game); GameSounds plays the sonar when it goes up.</summary>
+        public int PingCount => m_LastPingIndex;
 
         sealed class Marker
         {
@@ -77,7 +81,8 @@ namespace FinalProject.Players
         void Update()
         {
             var game = HideAndSeekGame.Instance;
-            var interval = TableTopSettings.Instance.HiderPingSeconds;
+            var settings = TableTopSettings.Instance;
+            var interval = settings.HiderPingSeconds;
             if (game == null || !game.IsSeeking || interval <= 0f || m_Anchor == null) // none during the countdown (Task 27)
             {
                 SecondsToNextPing = -1f;
@@ -94,8 +99,10 @@ namespace FinalProject.Players
             }
 
             var elapsed = Mathf.Max(0f, Time.unscaledTime - game.SeekStartedAtLocal);
-            var pingIndex = Mathf.FloorToInt(elapsed / interval);
-            SecondsToNextPing = (pingIndex + 1) * interval - elapsed;
+            var duration = HideAndSeekGame.GameDuration;
+            var window = settings.HiderPingWindowSeconds;
+            var pingIndex = PingSchedule.PingsDone(elapsed, duration, window, interval);
+            SecondsToNextPing = PingSchedule.SecondsToNext(elapsed, duration, window, interval);
             if (pingIndex > m_LastPingIndex)
             {
                 m_LastPingIndex = pingIndex;

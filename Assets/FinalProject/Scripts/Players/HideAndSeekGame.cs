@@ -630,7 +630,11 @@ namespace FinalProject.Players
                 return $"<color=#FFD27F>Hide! Seeking starts in {Mathf.CeilToInt(SeekStartedAtLocal - Time.unscaledTime)} s</color>";
             var line = "<color=#FF5555>Game on! Hide, don't get caught" + (SecondsLeft >= 0f ? $" ({Clock(SecondsLeft)} left)" : "") + "</color>";
             var pings = HiderPings.Instance;
-            if (pings != null && pings.SecondsToNextPing >= 0f)
+            var pingWindow = TableTopSettings.Instance.HiderPingWindowSeconds;
+            if (pings != null && pings.PingCount == 0 && PingSchedule.HasQuietStart(GameDuration, pingWindow) &&
+                pings.SecondsToNextPing > TableTopSettings.Instance.HiderPingSeconds)
+                line += $"\n<color=#AAAAAA>No pings until {Clock(pingWindow)} left</color>"; // the quiet start (Task 38)
+            else if (pings != null && pings.SecondsToNextPing >= 0f)
                 line += $"\n<color=#FFD27F>The giant sees where you are in {Mathf.CeilToInt(pings.SecondsToNextPing)} s</color>";
             return line;
         }

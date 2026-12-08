@@ -19,6 +19,15 @@ namespace FinalProject.Tests
         }
 
         [Test]
+        public void GrabLine_OnlyWhenSomeoneIsTinyAndNotDuringTheCountdown()
+        {
+            Assert.That(StatusHud.GrabLine(0, true, false), Is.Null);
+            Assert.That(StatusHud.GrabLine(2, true, true), Is.Null);
+            Assert.That(StatusHud.GrabLine(1, true, false), Does.Contain("grip"));
+            Assert.That(StatusHud.GrabLine(1, false, false), Does.Contain("pinch"));
+        }
+
+        [Test]
         public void InRoom_AddsPlayersStillJoining()
         {
             Assert.That(StatusHud.PlayersLine(true, "In room", 2, 1, 1), Is.EqualTo("2 giants, 1 tiny, 1 joining"));

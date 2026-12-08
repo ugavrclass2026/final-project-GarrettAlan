@@ -52,8 +52,11 @@ namespace FinalProject
         [Tooltip("How long the giant has to catch everyone, in seconds after the countdown (Task 29). Hiders still hiding when it runs out win. 0 = no time limit.")]
         public float GameDurationSeconds = 120f;
 
-        [Tooltip("During a game, giants see a marker where each hider was, refreshed this often (seconds). 0 = no pings. 15 since 7 Dec 2026 (Alan, after playtests; was 5).")]
-        public float HiderPingSeconds = 15f;
+        [Tooltip("During a game, giants see a marker where each hider was, refreshed this often (seconds). 0 = no pings. 10 since 8 Dec 2026, inside the window below (Task 38; was 15 all game).")]
+        public float HiderPingSeconds = 10f;
+
+        [Tooltip("Pings go out only in the last this-many seconds of a timed game (Task 38): with 120 s, 30 and a 10 s interval, at 0:30, 0:20 and 0:10 left. 0 = pings all game.")]
+        public float HiderPingWindowSeconds = 30f;
 
         [Tooltip("Tiny players' screen edges start to darken when a giant's hand or head is this close, in table meters (Task 32). 0.15 = 15 cm on the table, about 6.75 m at tiny size.")]
         public float GiantNearDistance = 0.15f;

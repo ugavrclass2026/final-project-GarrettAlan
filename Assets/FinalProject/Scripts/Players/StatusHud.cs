@@ -13,7 +13,7 @@ namespace FinalProject.Players
     ///
     /// Giants: text floating above the board's center, facing them: the game line (how to start or end
     /// a game, countdown, result), the shrink hint from <see cref="ShrinkFigure.HintText"/> ("Pick up
-    /// your controllers to shrink" and so on) and the players (giants and tiny, or Connecting /
+    /// your controllers to shrink" and so on), how to catch a hider (<see cref="GrabLine"/>) and the players (giants and tiny, or Connecting /
     /// Disconnected). Shown only once aligned, since the board's position is unknown before (the
     /// alignment help covers that time). Until demo day (8 Dec) it sat at the board edge nearest them.
     ///
@@ -107,6 +107,10 @@ namespace FinalProject.Players
             if (!string.IsNullOrEmpty(hint))
                 m_Text.Append(hint).Append('\n');
             HideAndSeekGame.CountPlayers(out var tiny, out var giants, out var other);
+            var countdown = HideAndSeekGame.Instance != null && HideAndSeekGame.Instance.IsCountdown;
+            var grab = GrabLine(tiny, LocalModeController.HoldingControllers(), countdown);
+            if (grab != null)
+                m_Text.Append(grab).Append('\n');
             m_Text.Append("<color=#AAAAAA>")
                   .Append(PlayersLine(VelNetManager.InRoom, NetworkBootstrap.StatusText, giants, tiny, other))
                   .Append("</color>");
@@ -114,6 +118,19 @@ namespace FinalProject.Players
 
             // Floating over the board's center (demo day, 8 Dec; before that it sat at the nearest board edge).
             Place(m_GiantLabel.transform, m_Anchor.AnchorToWorld(Vector3.zero) + Vector3.up * m_CenterHeight);
+        }
+
+        /// <summary>
+        /// How to catch (Task 38): "Grab hiders: squeeze grip when they flash white" with controllers,
+        /// "pinch or fist" with bare hands (GiantCatcher's gestures; a hider in reach flashes white). Only
+        /// when someone is tiny, and not during the start countdown (nobody can be caught then).
+        /// </summary>
+        public static string GrabLine(int tiny, bool controllers, bool countdown)
+        {
+            if (tiny <= 0 || countdown)
+                return null;
+            return "<color=#8FD3FF>Grab hiders: " + (controllers ? "squeeze <b>grip</b>" : "<b>pinch</b> or make a <b>fist</b>") +
+                   " when they flash white</color>";
         }
 
         /// <summary>
