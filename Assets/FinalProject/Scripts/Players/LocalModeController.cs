@@ -98,6 +98,7 @@ namespace FinalProject.Players
         Color m_SavedBackground;
         float m_GrowHeld;
         bool m_GrowFired;
+        bool m_WasGrounded;
         readonly List<GameObject> m_SwitchedOff = new List<GameObject>();
 
         void Awake()
@@ -151,6 +152,29 @@ namespace FinalProject.Players
                 m_GrowHeld = 0f;
                 m_GrowFired = false;
             }
+        }
+
+        void LateUpdate() => SnapToGround();
+
+        /// <summary>
+        /// Keeps a walking tiny player on the ground (demo day, 8 Dec). Meta's locomotor snaps the capsule
+        /// down only after head movement, not after stick movement, so at 5 m/s a player ran off the top of
+        /// each 37° stair flight and fell the whole flight (about 2 m) onto the landing. Runs after the
+        /// locomotor's Update (the stick move) and before its end-of-frame step that moves the view to the
+        /// capsule. Not while jumping (rising), flying off a launch pad (movement off) or past a real ledge
+        /// (ground further down than TinyGroundSnap).
+        /// </summary>
+        void SnapToGround()
+        {
+            if (Mode != PlayerMode.Tiny || m_Character == null || m_Locomotor == null || m_Locomotor.IgnoringVelocity)
+            {
+                m_WasGrounded = false;
+                return;
+            }
+            var snap = TableTopSettings.Instance.TinyGroundSnap;
+            if (m_WasGrounded && snap > 0f && !m_Character.IsGrounded && m_Locomotor.Velocity.y <= 0f)
+                m_Character.TryGround(snap);
+            m_WasGrounded = m_Character.IsGrounded;
         }
 
         /// <summary>
@@ -435,6 +459,11 @@ namespace FinalProject.Players
             var walkable = LayerMask.NameToLayer(k_WalkableLayerName);
             if (walkable >= 0)
                 character.LayerMask = character.LayerMask | (1 << walkable);
+
+            // Meta's rig has MaxStep 0.5, above the capsule radius (0.25): every wall then counts as a
+            // step, the step climb "succeeds" with no movement and the slide along the wall is lost, so
+            // players stuck to walls (demo day, 8 Dec). See TableTopSettings.TinyMaxStep.
+            character.MaxStep = settings.TinyMaxStep;
 
             // Put the capsule under the player's head now; otherwise it would "walk" there from wherever
             // it was left, through the scaled-up city, and could get stuck behind a wall.

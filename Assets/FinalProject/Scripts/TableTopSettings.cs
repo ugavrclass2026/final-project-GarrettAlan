@@ -28,6 +28,11 @@ namespace FinalProject
         [Tooltip("Tiny-mode steering in the air (per second): how fast the horizontal velocity turns toward the stick direction at TinyMoveSpeed while jumping or falling. 0 = no steering in the air (Meta's default: the stick does nothing off the ground).")]
         public float TinyAirControl = 8f;
 
+        [Tooltip("Tiny-mode step height (m): Meta's CharacterController.MaxStep while tiny. Must stay below the capsule radius (0.25): an upright capsule touches a wall at radius height, so a higher value makes every wall a 'step' and Meta's step climb throws away the slide along it (players stick to walls). 0.2 still climbs the 0.15 m curbs.")]
+        public float TinyMaxStep = 0.2f;
+
+        [Tooltip("Tiny-mode ground snap (m): after a stick move that left the ground (not a jump), the player is put back on ground up to this far below, so they walk down ramps, stairs and curbs instead of running off the top and falling. Meta's locomotor only snaps after head movement. 0 = off.")]
+        public float TinyGroundSnap = 0.2f;
         [Tooltip("Tiny-mode snap-turn angle (degrees).")]
         public float SnapTurnDegrees = 45f;
 
