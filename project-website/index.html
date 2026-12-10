@@ -17,7 +17,6 @@
     --you: #2F4FD1;       /* the giant, cobalt */
     --them: #B8235A;      /* second accent, raspberry */
     --tiny: #E09A00;      /* tiny player, amber */
-    --roof: #C9442E;      /* liftable roofs, red */
     --measure: 64ch;
     font-size: 18px;
   }
@@ -64,7 +63,6 @@
   .room figcaption { text-align: center; color: var(--soft); font-size: 0.85rem; margin-top: 0.6rem; }
   .orbit-a { transform-origin: 200px 200px; animation: spin 30s linear infinite; }
   .walker { animation: walk 9s linear infinite; }
-  .roof-lift { transform-origin: 121px 121px; animation: lift 6s ease-in-out infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   /* The tiny player loops round the streets around the central plaza. */
   @keyframes walk {
@@ -74,13 +72,8 @@
     75%  { transform: translate(166.5px, 233.5px); }
     100% { transform: translate(166.5px, 166.5px); }
   }
-  /* A giant lifts one roof, peeks, and lets it glide back. */
-  @keyframes lift {
-    0%, 55%, 100% { transform: translate(0, 0) scale(1); }
-    65%, 85% { transform: translate(-14px, -14px) scale(1.25); }
-  }
   @media (prefers-reduced-motion: reduce) {
-    .orbit-a, .roof-lift { animation: none; }
+    .orbit-a { animation: none; }
     .walker { animation: none; transform: translate(166.5px, 166.5px); }
     html { scroll-behavior: auto; }
   }
@@ -188,18 +181,18 @@
   <div class="wrap hero">
     <div>
       <h1>One giant. A tiny city. Hide.</h1>
-      <p class="lede">A miniature city sits on a real table. One player stays full size as the giant and sees it in mixed reality. Everyone else shrinks into the streets and hides under roofs, in tunnels and arcades, while the giant leans over the table to find them.</p>
+      <p class="lede">A miniature city sits on a real table. One player stays full size as the giant and sees it in mixed reality. Everyone else shrinks into the streets and hides in towers, on balconies and rooftops, while the giant leans over the table and tries to grab them before time runs out.</p>
       <div class="actions">
         <a class="btn primary" href="#about">See the idea</a>
         <a class="btn" href="#how">How it works</a>
-        <!-- Add when the APK is in Releases:
-        <a class="btn" href="https://github.com/ugavrclass2026/final-project-GarrettAlan/releases">Download for Quest</a> -->
+        <!-- The APK is in the class repo's Releases, which is private: only add a download button that points somewhere public.
+        <a class="btn" href="https://github.com/ugavrclass2026/final-project-GarrettAlan/releases/latest">Download for Quest</a> -->
       </div>
     </div>
 
     <figure class="room" style="margin:0">
       <svg viewBox="0 0 400 400" role="img" aria-labelledby="room-title">
-        <title id="room-title">Top-down view: one giant in a headset walks around a real table with a miniature city on it and lifts a red roof, while tiny players hide in the city's streets</title>
+        <title id="room-title">Top-down view: one giant in a headset walks around a real table with a miniature city on it, while tiny players hide in the city's streets</title>
         <defs>
           <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse">
             <path d="M25 0H0V25" fill="none" stroke="#C8CCC3" stroke-width="1"/>
@@ -223,7 +216,7 @@
           <rect x="174" y="242" width="52" height="52" rx="2"/>
           <rect x="242" y="242" width="52" height="52" rx="2"/>
         </g>
-        <!-- tunnel blocks (north / south) and arcade blocks (east / west) -->
+        <!-- plazas and low buildings -->
         <g fill="#C8CCC3">
           <rect x="178" y="110" width="44" height="44" rx="2"/>
           <rect x="178" y="246" width="44" height="44" rx="2"/>
@@ -237,8 +230,8 @@
         <!-- fountain plaza -->
         <circle cx="200" cy="200" r="12" fill="#2F4FD1" opacity=".35"/>
         <circle cx="200" cy="200" r="4" fill="#2F4FD1"/>
-        <!-- houses with red liftable roofs: two per corner block -->
-        <g fill="#C9442E">
+        <!-- towers -->
+        <g fill="#5B6170">
           <rect x="138" y="110" width="17" height="22" rx="1.5"/>
           <rect x="245" y="110" width="22" height="17" rx="1.5"/>
           <rect x="268" y="132" width="22" height="22" rx="1.5"/>
@@ -247,9 +240,8 @@
           <rect x="246" y="268" width="17" height="22" rx="1.5"/>
           <rect x="268" y="246" width="22" height="22" rx="1.5"/>
         </g>
-        <!-- the roof a giant is lifting right now -->
-        <g class="roof-lift">
-          <rect x="110" y="110" width="22" height="22" rx="1.5" fill="#C9442E" stroke="#1D2330" stroke-width="1"/>
+        <g fill="#5B6170">
+          <rect x="110" y="110" width="22" height="22" rx="1.5"/>
         </g>
         <!-- tiny players: one on the run, two hiding -->
         <g class="walker">
@@ -269,7 +261,7 @@
           <rect x="190" y="48" width="20" height="7" rx="3" fill="#EDEFEA"/>
         </g>
       </svg>
-      <figcaption>One giant circles the table and lifts a roof. Three tiny players hide in the streets below.</figcaption>
+      <figcaption>One giant circles the table. Three tiny players hide in the city below.</figcaption>
     </figure>
   </div>
 
@@ -278,11 +270,11 @@
       <h2>The idea</h2>
       <dl class="qa">
         <dt>Who it's for</dt>
-        <dd>A group of friends in one room, gathered around a table the way you'd sit down for a board game. Everyone wears a Meta Quest 3.</dd>
+        <dd>A group of friends in one room, gathered around a table the way you'd sit down for a board game. Everyone wears a Meta Quest 3 or 3S.</dd>
         <dt>What happens</dt>
-        <dd>A miniature city about 60 cm across sits on the real table, locked in place like a real object. One player is the giant: they stay full size and see the city through mixed reality. Everyone else points at a street and shrinks into it, then hides somewhere in the city at human size.</dd>
+        <dd>A miniature city, 1.25 by 0.85 m with twenty towers, sits on the real table, locked in place like a real object. One player is the giant: they stay full size and see the city through mixed reality. Everyone else points at a street and shrinks into it, then hides somewhere in the city at human size. The giant has two minutes to catch them all.</dd>
         <dt>Why it's fun</dt>
-        <dd>It's hide and seek across two scales. The giant leans around the table, lifts roofs and peers into tunnels to spot the tiny players darting between buildings. The hiders look up and see an enormous figure looming over the rooftops, searching for them.</dd>
+        <dd>It's hide and seek across two scales. The giant leans around the table and reaches into the towers to grab the tiny players darting between buildings. The hiders look up and see an enormous figure looming over the rooftops, and feel a heartbeat speed up as its hand comes closer.</dd>
         <dt>VR, MR or both</dt>
         <dd>Both. The giant stays in mixed reality and uses bare hands or controllers. The hiders are fully in VR, walking the city with a controller.</dd>
         <dt>What's new about it</dt>
@@ -300,8 +292,9 @@
           <h3>The giant at the table</h3>
           <ul>
             <li>See the city on the real table through color passthrough, and walk around it to look from every side.</li>
-            <li>Reach in with bare hands or controllers. Every red roof lifts off to show who's hiding inside, and glides back when you let go.</li>
-            <li>Spot the hiders as small, brightly colored figures in the streets.</li>
+            <li>Reach in with bare hands or controllers. Walls open up around your hand, so you can see who's hiding inside a tower.</li>
+            <li>Spot the hiders as small, brightly colored figures, and close your hand on one to catch them.</li>
+            <li>Hold <strong>X</strong> to start a game. Near the end, pings show where the hiders were.</li>
           </ul>
         </div>
         <div class="scale tiny">
@@ -309,13 +302,14 @@
           <h3>The hiders in the streets</h3>
           <ul>
             <li>Hold <strong>A</strong>, point at a street and let go: you shrink about 45 times and land there at human size.</li>
-            <li>Walk with the joystick and snap-turn. Hide in the houses, tunnels, arcades and around the fountain plaza.</li>
-            <li>See the giant as a huge, faceless mannequin towering over the rooftops. Hold <strong>B</strong> to grow back out.</li>
+            <li>Walk and jump with the joysticks. Climb the stairs inside the towers, cross bridges and hide on balconies and rooftops.</li>
+            <li>Step on a launch pad to fly across the city, a teleport pad to vanish, or a crystal for 15 s of invisibility or immunity.</li>
+            <li>See the giant as a huge, faceless mannequin towering over the rooftops. Between games, hold <strong>B</strong> to grow back out.</li>
           </ul>
         </div>
       </div>
       <div class="note">
-        <p><strong>The rules:</strong> pick one giant. Everyone else shrinks in and hides. The giant searches the city from above, lifting roofs and leaning in close, and tries to find every hider.</p>
+        <p><strong>The rules:</strong> pick one giant. Everyone else shrinks in and hides. The giant holds X, a 10-second countdown gives the hiders a head start, then the giant has two minutes to grab every hider. Caught hiders grow back out and join the giant. If anyone is still free when time runs out, the hiders win. A screen next to the table shows the crowd the city from above, with every hider marked.</p>
       </div>
     </div>
   </section>
@@ -332,7 +326,7 @@
         <div class="card">
           <span class="num">02</span>
           <h3>Everyone in sync</h3>
-          <p>Every headset connects to a shared session (VelNet). Positions are sent relative to the city, not the room, so any aligned headset rebuilds the same scene. When you grab a roof it becomes yours, and everyone else sees it move smoothly in your hand.</p>
+          <p>Every headset connects to a shared session (VelNet). Positions are sent relative to the city, not the room, so any aligned headset rebuilds the same scene. The game's state lives on one shared object, so every headset sees the same countdown, the same catches and the same result.</p>
         </div>
         <div class="card">
           <span class="num">03</span>
@@ -346,15 +340,15 @@
   <section id="photos">
     <div class="wrap">
       <h2>Photos</h2>
-      <!-- Put photos in docs/images/ as photo-1.jpg, photo-2.jpg, photo-3.jpg. Missing ones show an empty frame. Update captions to match. -->
+      <!-- Put photos in images/ as photo-1.jpg, photo-2.jpg, photo-3.jpg. Missing ones show an empty frame. Update captions to match. -->
       <div class="gallery">
         <figure class="shot">
           <div class="frame">Photo coming soon<img src="images/photo-1.jpg" alt="The miniature city sitting on the table, seen through the headset" onerror="this.remove()"></div>
           <figcaption>The city on the table, seen through the headset.</figcaption>
         </figure>
         <figure class="shot">
-          <div class="frame">Photo coming soon<img src="images/photo-2.jpg" alt="A player lifting a red roof off a house" onerror="this.remove()"></div>
-          <figcaption>Lifting a roof to look inside.</figcaption>
+          <div class="frame">Photo coming soon<img src="images/photo-2.jpg" alt="A giant's hand reaching into a tower, the wall opening around it" onerror="this.remove()"></div>
+          <figcaption>Reaching into a tower: the wall opens around the giant's hand.</figcaption>
         </figure>
         <figure class="shot">
           <div class="frame">Photo coming soon<img src="images/photo-3.jpg" alt="The two printed AprilTag markers on the table" onerror="this.remove()"></div>
@@ -381,18 +375,18 @@
     <div class="wrap">
       <h2>The team</h2>
       <div class="team">
-        <!-- Headshots go in docs/images/ as member-1.jpg and member-2.jpg. -->
+        <!-- Headshots go in images/ as member-1.jpg and member-2.jpg. -->
         <article class="member">
           <div class="frame"><img src="images/member-1.jpg" alt="Portrait of Garrett" onerror="this.remove()"></div>
           <h3>Garrett</h3>
-          <p class="role">Networking, alignment and interaction</p>
-          <p>Built the shared session and the players' avatars, including the giant's mannequin body seen from the streets, the camera-based AprilTag alignment, and the hand and controller interaction with Meta's Interaction SDK.</p>
+          <p class="role">Networking, alignment, interaction and the city</p>
+          <p>Built the shared session and the players' avatars, including the giant's mannequin body seen from the streets, the camera-based AprilTag alignment, the hand and controller interaction with Meta's Interaction SDK, the generated city with its stairs, bridges and balconies, the walls that open around the giant's hand, the launch and teleport pads, and the spectator screen.</p>
         </article>
         <article class="member">
           <div class="frame"><img src="images/member-2.jpg" alt="Portrait of Alan" onerror="this.remove()"></div>
           <h3>Alan</h3>
-          <p class="role">The city, roofs and tiny mode</p>
-          <p>Built the miniature city with its liftable roofs, the networked roofs everyone sees move, the manual alignment fallback, and tiny mode: pointing at a street to shrink in, walking the city and growing back out.</p>
+          <p class="role">Tiny mode and the game</p>
+          <p>Built tiny mode (pointing at a street to shrink in, walking the city and growing back out), the manual alignment fallback, and the hide-and-seek game: catching by grabbing, the countdown and timer, win and lose screens, pings, power-ups, the heartbeat when the giant is near, and the sound. Also made this website and the teaser video.</p>
         </article>
       </div>
     </div>
@@ -407,8 +401,10 @@
         <li class="done"><time datetime="2026-11-19">19 Nov</time><span>City board, table alignment and shared avatars working</span></li>
         <li class="done"><time datetime="2026-12-01">1 Dec</time><span>Features locked; hand interaction moved to Meta's SDK</span></li>
         <li class="done"><time datetime="2026-12-02">2 Dec</time><span>Shrinking into the city works; the giant appears as a mannequin</span></li>
-        <li><time datetime="2026-12-08">8 Dec</time><span>Public demo, 12–3 pm</span></li>
-        <li><time datetime="2026-12-10">10 Dec</time><span>Final code and release</span></li>
+        <li class="done"><time datetime="2026-12-03">3 Dec</time><span>The new city: twenty towers with stairs, bridges and open windows</span></li>
+        <li class="done"><time datetime="2026-12-07">7 Dec</time><span>The game: catching, two-minute rounds, pings, power-ups, pads and sound</span></li>
+        <li class="done"><time datetime="2026-12-08">8 Dec</time><span>Public demo, with a spectator screen for the crowd</span></li>
+        <li class="done"><time datetime="2026-12-10">10 Dec</time><span>Final code and release</span></li>
       </ol>
     </div>
   </section>
