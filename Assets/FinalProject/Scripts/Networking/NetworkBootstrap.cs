@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using VelNet;
 
@@ -74,6 +75,7 @@ namespace FinalProject.Networking
         void HandleJoinedRoom(string room)
         {
             Debug.Log($"[NetworkBootstrap] Joined room '{room}' ({VelNetManager.PlayerCount} player(s)).", this);
+            DropStaleSession();
             if (FinalProject.Spectator.SpectatorMode.IsActive)
             {
                 Debug.Log("[NetworkBootstrap] Spectator screen: watching, so no avatar is spawned.", this);
@@ -85,6 +87,66 @@ namespace FinalProject.Networking
                 return;
             }
             VelNetManager.NetworkInstantiate(m_PlayerPrefab.name);
+        }
+
+        /// <summary>
+        /// Clears what is left of a connection that dropped on its own (demo day, 8 Dec: a headset that
+        /// went to sleep came back as two giants on top of each other, and the counts showed an extra
+        /// player). VelNet cleans up only when it disconnects on purpose (DisconnectFromServer). When
+        /// the socket dies instead, it just reconnects, and the old session stays: its network objects
+        /// are still in VelNetManager.objects, owned by the old session's players, and the old local
+        /// VelNetPlayer is still subscribed to OnPlayerJoined. On rejoin that old player re-sends our
+        /// old avatar to the room (it still counts as ours, so it keeps following our head), next to
+        /// the new avatar spawned below. Runs from OnJoinedRoom, which VelNet raises after rebuilding
+        /// its player list and before its OnPlayerJoined calls, so it does what DisconnectFromServer
+        /// would have: every non-scene object whose owner is not a player in the room now is destroyed
+        /// here only (the others' avatars come back from the room as usual), and scene objects lose
+        /// that owner. On a first join nothing is stale, so it does nothing.
+        /// </summary>
+        static void DropStaleSession()
+        {
+            var manager = VelNetManager.instance;
+            if (manager == null)
+                return;
+
+            var current = new HashSet<VelNetPlayer>(manager.players.Values);
+            var stalePlayers = new HashSet<VelNetPlayer>();
+            var staleObjects = new List<long>();
+            foreach (var entry in manager.objects)
+            {
+                var obj = entry.Value;
+                if (obj == null)
+                {
+                    staleObjects.Add(entry.Key); // VelNet drops null entries the same way
+                    continue;
+                }
+                if (obj.owner == null || current.Contains(obj.owner))
+                    continue;
+                stalePlayers.Add(obj.owner);
+                if (obj.isSceneObject)
+                    obj.owner = null;
+                else
+                    staleObjects.Add(entry.Key);
+            }
+            if (manager.sceneObjects != null)
+            {
+                foreach (var obj in manager.sceneObjects)
+                {
+                    if (obj != null && obj.owner != null && !current.Contains(obj.owner))
+                    {
+                        stalePlayers.Add(obj.owner);
+                        obj.owner = null;
+                    }
+                }
+            }
+
+            foreach (var networkId in staleObjects)
+                VelNetManager.SomebodyDestroyedNetworkObject(networkId); // local only: nothing is sent
+            foreach (var player in stalePlayers)
+                VelNetManager.OnPlayerJoined -= player.HandlePlayerJoined;
+
+            if (staleObjects.Count > 0 || stalePlayers.Count > 0)
+                Debug.LogWarning($"[NetworkBootstrap] Rejoined after a dropped connection: cleared {staleObjects.Count} object(s) left from the old session.");
         }
 
         void HandleDisconnected() =>
