@@ -19,7 +19,7 @@ namespace FinalProject.Editor
         const string k_MaterialFolder = "Assets/FinalProject/Materials/Spectator";
         const string k_MarkerMaterialPath = k_MaterialFolder + "/SpectatorMarker.mat";
         const string k_MarkerShaderName = "FinalProject/SpectatorMarker";
-        public const string WindowsBuildPath = "Builds/Spectator/TableTopSpectator.exe";
+        public const string WindowsBuildPath = "Builds/Spectator/HideAndShrinkSpectator.exe";
 
         static readonly Color k_Background = new Color(0.06f, 0.07f, 0.09f, 1f);
 

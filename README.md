@@ -4,7 +4,7 @@
 
 **Website:** https://alan-acosta1.github.io/Hide-and-Shrink/  
 **Video:** [teaser on the website](https://alan-acosta1.github.io/Hide-and-Shrink/#video) (34 s; the file is also in [`project-website/video/`](project-website/video/))  
-**Release:** [latest release](https://github.com/ugavrclass2026/final-project-GarrettAlan/releases/latest): `FinalProject.apk` for Quest 3 / 3S and `TableTopSpectator` for a Windows PC (the spectator screen)
+**Release:** [latest release](https://github.com/ugavrclass2026/final-project-GarrettAlan/releases/latest): `HideAndShrink.apk` for Quest 3 / 3S and `HideAndShrinkSpectator_Windows.zip` for a Windows PC (the spectator screen)
 
 [![Watch the teaser (34 s)](project-website/video/table-top-teaser.jpg)](https://alan-acosta1.github.io/Hide-and-Shrink/#video)
 
@@ -28,8 +28,8 @@ What makes it worth trying is that both scales share one space at the same time:
 **Devices:** Meta Quest 3 or 3S headsets, one per player, with Touch controllers (the giant can also use bare hands). Every headset needs internet access (the session runs on the lab's public VelNet server, `velnet-server.invalid:5002`). Optional: a Windows PC with a monitor or projector for the spectator screen.
 
 **Install**
-- **Quest:** download `FinalProject.apk` from the [release](https://github.com/ugavrclass2026/final-project-GarrettAlan/releases/latest) and sideload it (Meta Quest Developer Hub, SideQuest or `adb install FinalProject.apk`). The app shows up under *Unknown Sources*.
-- **Spectator (optional):** unzip `TableTopSpectator` on a Windows PC and run `TableTopSpectator.exe`.
+- **Quest:** download `HideAndShrink.apk` from the [release](https://github.com/ugavrclass2026/final-project-GarrettAlan/releases/latest) and sideload it (Meta Quest Developer Hub, SideQuest or `adb install HideAndShrink.apk`). The app shows up as *Hide And Shrink* under *Unknown Sources*.
+- **Spectator (optional):** unzip `HideAndShrinkSpectator_Windows.zip` on a Windows PC and run `HideAndShrinkSpectator.exe`.
 
 Every headset and the spectator must run the same release: builds from different commits can't see each other.
 
