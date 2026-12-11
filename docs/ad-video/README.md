@@ -5,7 +5,7 @@ Text cards for the Table Top ad: Lilita One on a generated dusk-skyline backgrou
 ## Edit the text and re-export
 
 ```
-python project-website/ad-video/serve.py
+python docs/ad-video/serve.py
 ```
 
 Open http://localhost:8765/editor.html (needs internet for the Google fonts). Edits save to `cards.json` as you type. **Export PNGs** rewrites `png/` with `<file>.png` (1920×1080) and `<file>-overlay.png` (transparent). You can also edit `cards.json` by hand and reload the page.

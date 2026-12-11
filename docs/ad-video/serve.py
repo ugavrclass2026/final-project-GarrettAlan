@@ -1,6 +1,6 @@
 """Serves the ad-card editor and saves what it sends back.
 
-Run from anywhere:  python project-website/ad-video/serve.py
+Run from anywhere:  python docs/ad-video/serve.py
 Then open:          http://localhost:8765/editor.html
 
 The editor saves the card text to cards.json (next to this file) as you type,

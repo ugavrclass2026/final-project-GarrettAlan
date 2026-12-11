@@ -397,7 +397,7 @@ async function exportAll() {
         const r = await fetch(`api/png?name=${encodeURIComponent(name)}`, { method: 'POST', body: await toBlob(canvas) });
         if (!r.ok) throw new Error(`${name}: ${r.status}`);
       }
-      status(`Exported ${jobs.length} PNGs to project-website/ad-video/png/`);
+      status(`Exported ${jobs.length} PNGs to docs/ad-video/png/`);
     } catch (e) { status(`Export failed: ${e.message}`); }
   } else {
     for (const [name, canvas] of jobs) {
