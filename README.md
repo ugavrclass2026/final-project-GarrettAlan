@@ -91,7 +91,24 @@ We both worked with AI coding agents throughout, on separate machines. Because t
 
 ### Alan
 
-> **To be filled in by Alan:** tools and models, roughly how much he prompted, what worked quickly and what took many tries, and 3–5 real prompts.
+- **Tools and models:** Claude in the Claude desktop app (Claude Opus 5.5), with the repo folder connected so it could read and edit the project, run git and Python, and check the scene file before each commit. Claude's design canvas for the power-up mockups.
+- **How much:** roughly 180 prompts over 6 chats between 17 Nov and 9 Dec, most of them in two long chats: shrinking, tiny mode and the website (2–3 Dec), and the hide-and-seek game (7–9 Dec). Many were short follow-ups: a screenshot of the Editor, a Console error, or "I'm ready to commit and push". The usual loop was: describe the feature in a few sentences, read the agent's plan (where we hadn't decided a rule, it proposed one and marked it as a proposal), let it write the code and update both plans, then compile, rebuild the scene, test in the Editor or on the headset and report back.
+- **What it got right quickly:**
+  - Game features from a short description: catching by grabbing (including the rule that you can't grab through a wall), the start countdown and mode lock, "last seen" pings, the 2-minute timer with the win/lose screen and stats (plus 9 tests for who wins), and the power-ups.
+  - Mockups before building: three looks for the power-up coins on a design canvas; we picked the crystal tokens and it built those.
+  - Staying in step with Garrett: every change updated the design and implementation plans, and before each commit it checked that the scene had been rebuilt and listed the files to add.
+  - Everyday help: reading the plans to me, finishing a stuck merge, `adb` commands for headset logs, and the website and README.
+- **What took many tries:**
+  - Shrinking: the 4.5 cm figure couldn't be grabbed with the controller grip on the headset, so we switched to point-and-shrink (hold A, aim a laser at a street, let go). In the Editor the tiny player kept falling through the street until the collision layers were fixed, which took several rounds of screenshots and Inspector values.
+  - The agent can't run Unity, so its code was only syntax-checked until I compiled and tested it. Some problems only showed up on the headset: the X and Y buttons needed a fix to Meta's OVRInput mapping, and grabbing a hider had to be made easier.
+  - Working in parallel: my first catching code was built on an uncommitted city of mine and had to be redone on Garrett's city after a pull, and task numbers in the plans shifted when we both claimed tasks on the same day.
+  - Feel: the dark-edges "giant is near" effect alone didn't feel scary enough, so it got a heartbeat pulse and controller thumps; a heartbeat sound was added and removed the same evening, and the looping power-up sounds became one chime at pickup and one when the power runs out.
+- **Real prompts** (as typed):
+  1. *(2 Dec)* "i am not able to grab it, can you switch where we can point where we want to shrink and then press a button to shrink"
+  2. *(7 Dec)* "Hello, my partnher and I have started on the basis of the game he is working on imporving the map and I want to working on the actual game its self. It is a hide seek where a giant can watch the city and players have to hide and not get caught. The first thing i want to implemant is the giant being able to grab a small person to catch it"
+  3. *(7 Dec)* "This is good we are heading on the right direction. Can we switch the time between pings to 10 seconds. We want start a 2 min timer for the hunter. Will there be stats at the end of the game? We want to have a loser and winner screen."
+  4. *(7 Dec)* "We came up with ideas on how to make our game better. We thought of having powers laying around the map. We were thinking of adding a invisablity power and being immune power from giants grab. Both are four 15 seconds. We were thinking of it being like floating coin with the symbols. The invisbleity can be like eyes and the immune power be a shield. Can you make mocks up of the coins we want it be cool and different colors. We will place these coins in the map ourselves but we do want the spot to be the same but the coin be randomize in that spot"
+  5. *(7 Dec)* "We like to add when a giant is near the screen gets darker in the edges, something similar to hello neighbor when the neighbor is near. Basically the field of view shrinks. This happens when the giant is 15cm away."
 
 ## Repository
 
