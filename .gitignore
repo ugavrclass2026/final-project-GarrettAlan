@@ -137,3 +137,8 @@ crashlytics-build.properties
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
 Assets/Resources/DevAgentSettings.asset
+Assets/Resources/DevAgentSettings.asset.meta
+
+# The real VelNet server ("host:port"), kept out of the public repo (Task 40)
+Assets/FinalProject/Resources/VelNetServer.txt
+Assets/FinalProject/Resources/VelNetServer.txt.meta

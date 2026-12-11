@@ -25,7 +25,7 @@ What makes it worth trying is that both scales share one space at the same time:
 
 ## How to run
 
-**Devices:** Meta Quest 3 or 3S headsets, one per player, with Touch controllers (the giant can also use bare hands). Every headset needs internet access (the session runs on the lab's public VelNet server, `velnet-server.invalid:5002`). Optional: a Windows PC with a monitor or projector for the spectator screen.
+**Devices:** Meta Quest 3 or 3S headsets, one per player, with Touch controllers (the giant can also use bare hands). Every headset needs internet access (the session runs on a VelNet relay server; the release builds use the lab's server). Optional: a Windows PC with a monitor or projector for the spectator screen.
 
 **Install**
 - **Quest:** download `HideAndShrink.apk` from the [release](https://github.com/ugavrclass2026/final-project-GarrettAlan/releases/latest) and sideload it (Meta Quest Developer Hub, SideQuest or `adb install HideAndShrink.apk`). The app shows up as *Hide And Shrink* under *Unknown Sources*.
@@ -49,7 +49,7 @@ Every headset and the spectator must run the same release: builds from different
 - **Giant (full size):** hold **X** for 1.5 s to start a game. After a 10 s countdown you have 2 minutes to catch every hider: close your hand on one (pinch or fist, or squeeze the grip with a controller) when they flash white. Bring a hand close to a building to see inside. Pings show where hiders were at 0:30, 0:20 and 0:10 left.
 - **During a game** everyone is locked into their role; a caught hider grows out and joins the seekers. A hider who needs to leave can always hold **B** for 5 s. Everyone gets a win or lose screen with the game's stats.
 
-**Build from source:** Unity **6000.3.22f1** with Android build support. Open the project, use the Android build profile (Quest), and build `Assets/Scenes/FinalProject.unity`. The spectator is built with menu **Final Project > Build Spectator (Windows)**. More detail for developers is in [`CLAUDE.md`](CLAUDE.md) and the plans in [`AgentReference/`](AgentReference/).
+**Build from source:** Unity **6000.3.22f1** with Android build support, and git (Unity downloads [VelNet](https://github.com/velaboratory/VelNetUnity) from GitHub). You need a VelNet server: run your own (`docker run -p 5000:5000 -p 5000:5000/udp velaboratory/velnet`, see the [VelNet server](https://github.com/velaboratory/VelNetServerRust)) and put its address in a new file `Assets/FinalProject/Resources/VelNetServer.txt` as one line `host:port` (the file is git-ignored; without it the app can't connect). Open the project, use the Android build profile (Quest), and build `Assets/Scenes/FinalProject.unity`. The spectator is built with menu **Final Project > Build Spectator (Windows)**. More detail for developers is in [`CLAUDE.md`](CLAUDE.md) and the plans in [`AgentReference/`](AgentReference/).
 
 ## Design decisions
 

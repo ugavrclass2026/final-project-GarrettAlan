@@ -164,7 +164,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: VelNet::VelNet.VelNetManager
   host: velnet-server.invalid
-  port: 5002
+  port: 5000
   userid: -1
   udpConnected: 0
   connected: 0

@@ -401,11 +401,11 @@
       "url": "https://packages.unity.com"
     },
     "edu.uga.engr.vel.velnet": {
-      "version": "2.0.19",
+      "version": "https://github.com/velaboratory/VelNetUnity.git#b96121ea7ce6418b8e46f9a13ac22067766e60ae",
       "depth": 0,
-      "source": "registry",
+      "source": "git",
       "dependencies": {},
-      "url": "https://vel-registry.invalid"
+      "hash": "b96121ea7ce6418b8e46f9a13ac22067766e60ae"
     },
     "jp.keijiro.apriltag": {
       "version": "1.0.3",

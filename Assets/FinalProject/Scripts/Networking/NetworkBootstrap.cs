@@ -47,6 +47,51 @@ namespace FinalProject.Networking
             }
         }
 
+        /// <summary>
+        /// Name of the git-ignored text asset that holds the real VelNet server, one line "host:port"
+        /// (Assets/FinalProject/Resources/VelNetServer.txt). The repo is public and must not name the
+        /// lab's server (Task 40), so the scene only has a placeholder host; every team member who
+        /// builds keeps this file locally. Resources files are packed into every build.
+        /// </summary>
+        public const string ServerResourceName = "VelNetServer";
+
+        void Awake()
+        {
+            // Runs before VelNetManager.OnEnable (execution order -100 vs 0), which is where VelNet
+            // connects, so the override is in place for the first connection.
+            var manager = GetComponent<VelNetManager>();
+            if (manager == null)
+                return;
+            var file = Resources.Load<TextAsset>(ServerResourceName);
+            if (file != null && TryParseServer(file.text, out var host, out var port))
+            {
+                manager.host = host;
+                manager.port = port;
+                Resources.UnloadAsset(file);
+                return;
+            }
+            Debug.LogError($"[NetworkBootstrap] No VelNet server set. Create Assets/FinalProject/Resources/{ServerResourceName}.txt " +
+                           "with one line \"host:port\" (it is git-ignored) and rebuild. Using the placeholder " +
+                           $"'{manager.host}:{manager.port}', which can't connect.", this);
+        }
+
+        /// <summary>Parses "host:port" (whitespace and a trailing newline allowed). Pure, for tests.</summary>
+        public static bool TryParseServer(string text, out string host, out int port)
+        {
+            host = null;
+            port = 0;
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+            var line = text.Trim().Split('\n')[0].Trim();
+            var colon = line.LastIndexOf(':');
+            if (colon <= 0 || colon == line.Length - 1)
+                return false;
+            if (!int.TryParse(line.Substring(colon + 1).Trim(), out port) || port <= 0 || port > 65535)
+                return false;
+            host = line.Substring(0, colon).Trim();
+            return host.Length > 0;
+        }
+
         void OnEnable()
         {
             VelNetManager.OnConnectedToServer += HandleConnected;

@@ -53,10 +53,11 @@ namespace FinalProject.Editor
         const int k_SamplesPerTag = 20;
         const int k_MaxDetectionsPerSecond = 10;
 
-        // VelNet server. The lab's public test server for now; for the demo, switch these to the local
-        // server on the travel router (Task 8, Step 7) and rebuild the scene.
+        // VelNet server placeholder. The repo is public and must not name the lab's server (Task 40):
+        // the real "host:port" lives in the git-ignored Assets/FinalProject/Resources/VelNetServer.txt,
+        // which NetworkBootstrap applies at startup, before VelNet connects.
         const string k_VelNetHost = "velnet-server.invalid";
-        const int k_VelNetPort = 5002;
+        const int k_VelNetPort = 5000;
 
         [MenuItem("Final Project/Rebuild FinalProject Scene")]
         static void BuildFromMenu()
