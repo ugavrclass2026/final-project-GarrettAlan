@@ -101,6 +101,7 @@
   .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5rem; }
   .card .num { font-weight: 900; font-size: 2.4rem; line-height: 1; color: var(--rule); display: block; margin-bottom: 0.6rem; }
   .card p { font-size: 0.95rem; }
+  .card .icon { display: block; height: 3rem; width: auto; margin-bottom: 0.6rem; }
 
   .note { border-left: 4px solid var(--tiny); padding: 0.2rem 0 0.2rem 1.2rem; margin-top: 2.5rem; }
   .note p { margin: 0; }
@@ -333,6 +334,21 @@
           <h3>Two scales, one world</h3>
           <p>There's only one city. When you shrink, your own headset scales its copy of the city up around you, so a street lands under your feet. Because everything is shared relative to the city, the giant sees you as a figure a few centimeters tall, walking the streets on the table.</p>
         </div>
+        <div class="card">
+          <img class="icon" src="images/icon-powerups.png" alt="The invisibility and immunity crystals" width="238" height="128">
+          <h3>Power-ups</h3>
+          <p>Twelve power-up pads around the city each hold a floating crystal: pink for invisibility, blue for immunity. Step into the center of a pad to take it. For 15 seconds an invisible hider disappears from the giant's view and from the pings, and an immune hider can't be grabbed. The pad turns gray, and a new crystal appears there 20 seconds later. Which power sits on each pad is random every game, and the giant can see them too, so guarding one is a strategy.</p>
+        </div>
+        <div class="card">
+          <img class="icon" src="images/icon-teleport.png" alt="The teleport pad icon" width="128" height="128">
+          <h3>Teleport pads</h3>
+          <p>Six yellow teleport pads are spread through the streets. Step into one and you instantly appear at another, picked at random. The pad you arrive at switches off for 15 seconds, so you can't bounce straight back. From above, the giant sees a hider vanish from one yellow pad and pop out of another.</p>
+        </div>
+        <div class="card">
+          <img class="icon" src="images/icon-bounce.png" alt="The bounce pad icon" width="128" height="128">
+          <h3>Bounce pads</h3>
+          <p>Six green bounce pads fling you across the city in a high arc that lasts a second and a half, landing you somewhere new. Your view narrows during the flight to keep it comfortable. It's the quickest escape when the giant's hand comes down.</p>
+        </div>
       </div>
     </div>
   </section>
@@ -340,19 +356,19 @@
   <section id="photos">
     <div class="wrap">
       <h2>Photos</h2>
-      <!-- Put photos in images/ as photo-1.jpg, photo-2.jpg, photo-3.jpg. Missing ones show an empty frame. Update captions to match. -->
+      <!-- Photos: screenshots of the FinalProject scene in Unity, in images/. -->
       <div class="gallery">
         <figure class="shot">
-          <div class="frame">Photo coming soon<img src="images/photo-1.jpg" alt="The miniature city sitting on the table, seen through the headset" onerror="this.remove()"></div>
-          <figcaption>The city on the table, seen through the headset.</figcaption>
+          <div class="frame">Photo coming soon<img src="images/photo-1.jpg" alt="The whole miniature city on its table: towers, streets, bridges and balconies" onerror="this.remove()"></div>
+          <figcaption>The city on its table: towers, streets, bridges and balconies.</figcaption>
         </figure>
         <figure class="shot">
-          <div class="frame">Photo coming soon<img src="images/photo-2.jpg" alt="A giant's hand reaching into a tower, the wall opening around it" onerror="this.remove()"></div>
-          <figcaption>Reaching into a tower: the wall opens around the giant's hand.</figcaption>
+          <div class="frame">Photo coming soon<img src="images/photo-2.jpg" alt="Close-up of the towers, with open windows, balconies and a skybridge" onerror="this.remove()"></div>
+          <figcaption>Up close: open windows to see in and out, balconies and bridges to hide on.</figcaption>
         </figure>
         <figure class="shot">
-          <div class="frame">Photo coming soon<img src="images/photo-3.jpg" alt="The two printed AprilTag markers on the table" onerror="this.remove()"></div>
-          <figcaption>The two markers that anchor the city to the table.</figcaption>
+          <div class="frame">Photo coming soon<img src="images/photo-3.jpg" alt="A hider's view at street level, looking down an alley between the towers" onerror="this.remove()"></div>
+          <figcaption>A hider's view: shrunk 45 times, looking down an alley between the towers.</figcaption>
         </figure>
       </div>
     </div>
@@ -379,13 +395,13 @@
         <article class="member">
           <div class="frame"><img src="images/member-1.jpg" alt="Portrait of Garrett" onerror="this.remove()"></div>
           <h3>Garrett</h3>
-          <p class="role">Networking, alignment, interaction and the city</p>
+          <p class="role">Fourth-year senior · Networking, alignment, interaction and the city</p>
           <p>Built the shared session and the players' avatars, including the giant's mannequin body seen from the streets, the camera-based AprilTag alignment, the hand and controller interaction with Meta's Interaction SDK, the generated city with its stairs, bridges and balconies, the walls that open around the giant's hand, the launch and teleport pads, and the spectator screen.</p>
         </article>
         <article class="member">
           <div class="frame"><img src="images/member-2.jpg" alt="Portrait of Alan" onerror="this.remove()"></div>
           <h3>Alan</h3>
-          <p class="role">Tiny mode and the game</p>
+          <p class="role">Fourth-year senior · Tiny mode and the game</p>
           <p>Built tiny mode (pointing at a street to shrink in, walking the city and growing back out), the manual alignment fallback, and the hide-and-seek game: catching by grabbing, the countdown and timer, win and lose screens, pings, power-ups, the heartbeat when the giant is near, and the sound. Also made this website and the teaser video.</p>
         </article>
       </div>

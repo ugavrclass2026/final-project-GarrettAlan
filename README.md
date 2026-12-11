@@ -121,4 +121,4 @@ We both worked with AI coding agents throughout, on separate machines. Because t
 
 ## Website
 
-The website's files are in [`project-website/`](project-website/) (`index.html`, with the teaser video in `video/`). This class repo is private, so the site is published from the separate public repository [alan-acosta1/Hide-and-Shrink](https://github.com/alan-acosta1/Hide-and-Shrink), which holds a copy of those files, with GitHub Pages set to *Deploy from a branch: main, / (root)*. To update the site: edit it in `project-website/`, copy `index.html` (and `video/`, `images/` if changed) into that repo, commit and push there.
+The website's files are in [`project-website/`](project-website/) (`index.html`, with the teaser video in `video/` and the photos in `images/`). The site is published from the separate public repository [alan-acosta1/Hide-and-Shrink](https://github.com/alan-acosta1/Hide-and-Shrink), which holds a copy of those files, with GitHub Pages set to *Deploy from a branch: main, / (root)*. To update the site: edit it in `project-website/`, copy `index.html` (and `video/`, `images/` if changed) into that repo, commit and push there.
